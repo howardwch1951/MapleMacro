@@ -1,0 +1,268 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace MapleMacro
+{
+    public partial class frmScriptEditor
+    {
+        private List<ScriptCommand> savedCommands;
+        private bool applyingScriptSettings;
+        private string pendingImportName;
+
+        internal string ScriptFilePath { get; private set; } = "";
+        internal bool IsDirty => savedCommands != null && !Commands.SequenceEqual(savedCommands);
+
+        internal void InitializeScriptSession()
+        {
+            ApplyScriptSettings(ScriptPreferences.Read(), resetDraft: true);
+            RememberSavedState();
+
+            txtSetPoint.TextChanged += (sender, args) => UpdateScriptSettings();
+            foreach (var option in new[] { chbStop, chbBringTargetForward, chbLockPoint })
+                option.CheckedChanged += (sender, args) => UpdateScriptSettings();
+            Commands.ListChanged += (sender, args) => RefreshScriptFileStatus();
+            dgvCommand.CellValueChanged += (sender, args) => RefreshScriptFileStatus();
+            mainForm.WatchScriptControls();
+            UpdateScriptSettings();
+        }
+
+        internal void UpdateScriptSettings()
+        {
+            if (applyingScriptSettings || savedCommands == null)
+                return;
+            ScriptPreferences.Save(CaptureScriptSettings());
+            RefreshScriptFileStatus();
+        }
+
+        internal void CommitPendingEdit() => dgvCommand.EndEdit();
+
+        private ScriptDocument CaptureDocument() =>
+            new() { Commands = Commands.Select(command => command.Copy()).ToList(), Settings = CaptureScriptSettings() };
+
+        private ScriptSettings CaptureScriptSettings()
+        {
+            var settings = new ScriptSettings
+            {
+                Editor = new ScriptEditorSettings
+                {
+                    StopWhenWindowCloses = chbStop.Checked,
+                    BringTargetForward = chbBringTargetForward.Checked,
+                    LockCoordinates = chbLockPoint.Checked
+                }
+            };
+            settings.HotKeys.CaptureCoordinates = CoordinateHotKey;
+            mainForm.ReadScriptControls(settings);
+            return settings;
+        }
+
+        private void ApplyScriptSettings(ScriptSettings settings, bool resetDraft = false)
+        {
+            bool wasApplying = applyingScriptSettings;
+            applyingScriptSettings = true;
+            try
+            {
+                var editor = settings.Editor;
+                if (resetDraft)
+                    ResetEditorDraft();
+                else if (chbLockPoint.Checked != editor.LockCoordinates)
+                    ClearCapturedCoordinates();
+                chbStop.Checked = editor.StopWhenWindowCloses;
+                chbBringTargetForward.Checked = editor.BringTargetForward;
+                chbLockPoint.Checked = editor.LockCoordinates;
+                CoordinateHotKey = settings.HotKeys.CaptureCoordinates;
+                mainForm.ApplyScriptControls(settings);
+                RefreshWindowOptions();
+            }
+            finally
+            {
+                applyingScriptSettings = wasApplying;
+            }
+        }
+
+        private void ResetEditorDraft()
+        {
+            chbLockWindow.Checked = false;
+            targetIdentity = null;
+            DetachTargetWindow();
+            cmbMouseType.SelectedIndex = 0;
+            cmbKeyType.SelectedIndex = 0;
+            ClearCapturedCoordinates();
+            txtKeyCommand.Clear();
+            txtKeyinText.Clear();
+            MainForm.ApplyScriptTime(default, txtSleepHours, txtSleepMinutes, txtSleepSeconds);
+            MainForm.ApplyScriptNumber(txtSleepMilliseconds, 0);
+        }
+
+        private void OpenScript(string path) => ReplaceDocument(ScriptFile.Read(path), path);
+
+        private void ReplaceDocument(ScriptDocument document, string path, string importName = null, bool resetDraft = false)
+        {
+            applyingScriptSettings = true;
+            try
+            {
+                ApplyScriptSettings(document.Settings, resetDraft);
+                Commands.RaiseListChangedEvents = false;
+                try
+                {
+                    Commands.Clear();
+                    foreach (var command in document.Commands)
+                        Commands.Add(command);
+                }
+                finally
+                {
+                    Commands.RaiseListChangedEvents = true;
+                    Commands.ResetBindings();
+                }
+                dgvCommand.CurrentCell = null;
+                SetDocumentState(path, importName);
+            }
+            finally
+            {
+                applyingScriptSettings = false;
+            }
+            UpdateScriptSettings();
+        }
+
+        private void SetDocumentState(string path, string importName = null)
+        {
+            ScriptFilePath = path ?? "";
+            pendingImportName = importName;
+            RememberSavedState();
+            IniSettings.SaveLastScripts(ScriptFilePath);
+            RefreshScriptFileStatus();
+        }
+
+        private void RememberSavedState()
+        {
+            savedCommands = pendingImportName == null
+                ? Commands.Select(command => command.Copy()).ToList()
+                : new List<ScriptCommand>();
+        }
+
+        private void RefreshScriptFileStatus()
+        {
+            if (applyingScriptSettings || savedCommands == null)
+                return;
+            bool dirty = IsDirty;
+            string name = string.IsNullOrEmpty(ScriptFilePath)
+                ? $"{pendingImportName ?? "未命名"}（尚未儲存）"
+                : Path.GetFileName(ScriptFilePath);
+            txtScriptFileName.Text = dirty ? $"{name} · 有修改" : name;
+            mainForm.ShowScriptFileStatus(ScriptFilePath, dirty, pendingImportName);
+        }
+
+        internal void NewScript()
+        {
+            if (ConfirmReplacingCommands("開新腳本", "開新腳本會清空目前的指令清單。要繼續嗎？"))
+                ReplaceDocument(new ScriptDocument(), "", resetDraft: true);
+        }
+
+        internal void OpenScript()
+        {
+            if (!ConfirmReplacingCommands("開啟腳本", "開啟其他腳本會取代目前的指令清單。要繼續嗎？"))
+                return;
+
+            using var dialog = new OpenFileDialog
+            {
+                InitialDirectory = AppDataPaths.ScriptsDirectory,
+                Filter = ScriptFile.Filter,
+                CheckFileExists = true,
+                Title = "開啟腳本"
+            };
+            if (dialog.ShowDialog(mainForm) != DialogResult.OK)
+                return;
+
+            try { OpenScript(dialog.FileName); }
+            catch (Exception ex)
+            {
+                log.Error(ex);
+                AppPrompt.Show(mainForm, ex.Message, "無法載入腳本", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        internal void ImportLegacyScript()
+        {
+            if (!ConfirmReplacingCommands("匯入舊版腳本", "匯入舊版腳本會取代目前的指令清單。要繼續嗎？"))
+                return;
+
+            using var dialog = new OpenFileDialog
+            {
+                InitialDirectory = AppDataPaths.ScriptsDirectory,
+                Filter = ScriptFile.LegacyFilter,
+                CheckFileExists = true,
+                Title = "匯入舊版腳本"
+            };
+            if (dialog.ShowDialog(mainForm) != DialogResult.OK)
+                return;
+
+            try { ImportLegacyScript(dialog.FileName); }
+            catch (Exception ex)
+            {
+                log.Error(ex);
+                AppPrompt.Show(mainForm, ex.Message, "無法匯入舊版腳本", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void ImportLegacyScript(string path)
+        {
+            var document = ScriptFile.ImportLegacy(path);
+            ReplaceDocument(document, "", Path.GetFileNameWithoutExtension(path));
+            SaveScripts();
+        }
+
+        private bool ConfirmReplacingCommands(string title, string message)
+        {
+            CommitPendingEdit();
+            return Commands.Count == 0 ||
+                AppPrompt.Show(mainForm, message, title, MessageBoxButtons.YesNo) == DialogResult.Yes;
+        }
+
+        internal DialogResult SaveScripts()
+        {
+            CommitPendingEdit();
+            IWin32Window owner = mainForm;
+            if (Commands.Count == 0)
+            {
+                AppPrompt.Show(owner, "腳本指令清單為空白，無法儲存腳本。", "儲存腳本",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return DialogResult.Cancel;
+            }
+
+            try
+            {
+                Directory.CreateDirectory(AppDataPaths.ScriptsDirectory);
+                using var dialog = new SaveFileDialog
+                {
+                    Filter = ScriptFile.Filter,
+                    DefaultExt = ScriptFile.Extension.TrimStart('.'),
+                    AddExtension = true,
+                    Title = pendingImportName == null ? "儲存腳本" : "將舊版腳本儲存為 .mmscript",
+                    InitialDirectory = AppDataPaths.ScriptsDirectory,
+                    FileName = pendingImportName ?? (string.IsNullOrEmpty(ScriptFilePath) ? "未命名" : Path.GetFileNameWithoutExtension(ScriptFilePath))
+                };
+                dialog.FileOk += (sender, args) =>
+                {
+                    if (string.Equals(Path.GetExtension(dialog.FileName), ScriptFile.Extension, StringComparison.OrdinalIgnoreCase))
+                        return;
+                    args.Cancel = true;
+                    AppPrompt.Show(owner, "請使用 .mmscript 作為副檔名。", "儲存腳本");
+                };
+                if (dialog.ShowDialog(owner) != DialogResult.OK)
+                    return DialogResult.Cancel;
+
+                ScriptFile.Write(dialog.FileName, CaptureDocument());
+                SetDocumentState(dialog.FileName);
+                return DialogResult.OK;
+            }
+            catch (Exception ex)
+            {
+                log.Error(ex);
+                AppPrompt.Show(owner, ex.Message, "無法儲存腳本", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return DialogResult.Cancel;
+            }
+        }
+    }
+}

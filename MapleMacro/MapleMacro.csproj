@@ -27,6 +27,8 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Update="Forms\MainForm.Designer.cs" DependentUpon="MainForm.cs" />
+    <Compile Update="Forms\MainForm.ScriptSettings.cs" DependentUpon="MainForm.cs" SubType="Code" />
+    <EmbeddedResource Remove="Forms\MainForm.ScriptSettings.resx" />
     <Compile Update="Forms\frmReleaseNotes.Designer.cs" DependentUpon="frmReleaseNotes.cs" />
     <Compile Update="Forms\frmScriptEditor.Designer.cs" DependentUpon="frmScriptEditor.cs" />
     <Compile Update="Properties\Resources.Designer.cs">

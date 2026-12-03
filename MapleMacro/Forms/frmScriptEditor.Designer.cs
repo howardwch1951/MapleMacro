@@ -108,12 +108,6 @@
             txtScriptFileName = new System.Windows.Forms.TextBox();
             commandButtonsRow = new System.Windows.Forms.FlowLayoutPanel();
             tmrFindWindow = new System.Windows.Forms.Timer(components);
-            menuStrip1 = new System.Windows.Forms.MenuStrip();
-            檔案ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            menuLoadScript = new System.Windows.Forms.ToolStripMenuItem();
-            menuSaveScript = new System.Windows.Forms.ToolStripMenuItem();
-            menuClearScript = new System.Windows.Forms.ToolStripMenuItem();
-            tbMenuBar = new System.Windows.Forms.TableLayoutPanel();
             ((System.ComponentModel.ISupportInitialize)dgvCommand).BeginInit();
             panelTitleBar.SuspendLayout();
             panelMain.SuspendLayout();
@@ -140,8 +134,6 @@
             commandList.SuspendLayout();
             scriptFileRow.SuspendLayout();
             commandButtonsRow.SuspendLayout();
-            menuStrip1.SuspendLayout();
-            tbMenuBar.SuspendLayout();
             SuspendLayout();
             // 
             // dgvCommand
@@ -689,7 +681,7 @@
             panelMain.BackColor = System.Drawing.Color.FromArgb(239, 244, 250);
             panelMain.Controls.Add(editorColumns);
             panelMain.Dock = System.Windows.Forms.DockStyle.Fill;
-            panelMain.Location = new System.Drawing.Point(0, 64);
+            panelMain.Location = new System.Drawing.Point(0, 36);
             panelMain.Name = "panelMain";
             panelMain.Padding = new System.Windows.Forms.Padding(5);
             panelMain.Size = new System.Drawing.Size(764, 600);
@@ -1297,73 +1289,13 @@
             tmrFindWindow.Interval = 35;
             tmrFindWindow.Tick += tmrFindWindow_Tick;
             // 
-            // menuStrip1
-            // 
-            menuStrip1.BackColor = System.Drawing.Color.White;
-            menuStrip1.Dock = System.Windows.Forms.DockStyle.Fill;
-            menuStrip1.Font = new System.Drawing.Font("Microsoft JhengHei UI", 10F);
-            menuStrip1.ForeColor = System.Drawing.Color.FromArgb(27, 43, 63);
-            menuStrip1.ImageScalingSize = new System.Drawing.Size(20, 20);
-            menuStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] { 檔案ToolStripMenuItem });
-            menuStrip1.Location = new System.Drawing.Point(0, 0);
-            menuStrip1.Name = "menuStrip1";
-            menuStrip1.Padding = new System.Windows.Forms.Padding(4, 2, 0, 2);
-            menuStrip1.RenderMode = System.Windows.Forms.ToolStripRenderMode.System;
-            menuStrip1.Size = new System.Drawing.Size(764, 28);
-            menuStrip1.TabIndex = 47;
-            menuStrip1.Text = "menuStrip1";
-            // 
-            // 檔案ToolStripMenuItem
-            // 
-            檔案ToolStripMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] { menuLoadScript, menuSaveScript, menuClearScript });
-            檔案ToolStripMenuItem.Name = "檔案ToolStripMenuItem";
-            檔案ToolStripMenuItem.Size = new System.Drawing.Size(48, 24);
-            檔案ToolStripMenuItem.Text = "檔案";
-            // 
-            // menuLoadScript
-            // 
-            menuLoadScript.Name = "menuLoadScript";
-            menuLoadScript.Size = new System.Drawing.Size(132, 22);
-            menuLoadScript.Text = "載入腳本";
-            menuLoadScript.Click += menuLoadScript_Click;
-            // 
-            // menuSaveScript
-            // 
-            menuSaveScript.Name = "menuSaveScript";
-            menuSaveScript.Size = new System.Drawing.Size(132, 22);
-            menuSaveScript.Text = "儲存腳本";
-            menuSaveScript.Click += menuSaveScript_Click;
-            // 
-            // menuClearScript
-            // 
-            menuClearScript.Name = "menuClearScript";
-            menuClearScript.Size = new System.Drawing.Size(132, 22);
-            menuClearScript.Text = "清除腳本";
-            menuClearScript.Click += menuClearScript_Click;
-            // 
-            // tbMenuBar
-            // 
-            tbMenuBar.BackColor = System.Drawing.Color.White;
-            tbMenuBar.ColumnCount = 1;
-            tbMenuBar.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            tbMenuBar.Controls.Add(menuStrip1, 0, 0);
-            tbMenuBar.Dock = System.Windows.Forms.DockStyle.Top;
-            tbMenuBar.Location = new System.Drawing.Point(0, 36);
-            tbMenuBar.Margin = new System.Windows.Forms.Padding(0);
-            tbMenuBar.Name = "tbMenuBar";
-            tbMenuBar.RowCount = 1;
-            tbMenuBar.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            tbMenuBar.Size = new System.Drawing.Size(764, 28);
-            tbMenuBar.TabIndex = 47;
-            // 
             // frmScriptEditor
             // 
             AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
             AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
             BackColor = System.Drawing.Color.FromArgb(239, 244, 250);
-            ClientSize = new System.Drawing.Size(764, 664);
+            ClientSize = new System.Drawing.Size(764, 636);
             Controls.Add(panelMain);
-            Controls.Add(tbMenuBar);
             Controls.Add(panelTitleBar);
             FormBorderStyle = System.Windows.Forms.FormBorderStyle.None;
             Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
@@ -1421,10 +1353,6 @@
             scriptFileRow.ResumeLayout(false);
             scriptFileRow.PerformLayout();
             commandButtonsRow.ResumeLayout(false);
-            menuStrip1.ResumeLayout(false);
-            menuStrip1.PerformLayout();
-            tbMenuBar.ResumeLayout(false);
-            tbMenuBar.PerformLayout();
             ResumeLayout(false);
 
         }
@@ -1479,12 +1407,6 @@
         private System.Windows.Forms.Label label16;
         private System.Windows.Forms.TextBox txtScriptFileName;
         private System.Windows.Forms.Timer tmrFindWindow;
-        private System.Windows.Forms.MenuStrip menuStrip1;
-        private System.Windows.Forms.ToolStripMenuItem 檔案ToolStripMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem menuLoadScript;
-        private System.Windows.Forms.ToolStripMenuItem menuSaveScript;
-        private System.Windows.Forms.ToolStripMenuItem menuClearScript;
-        private System.Windows.Forms.TableLayoutPanel tbMenuBar;
         private System.Windows.Forms.FlowLayoutPanel chooseWindowRow;
         private System.Windows.Forms.FlowLayoutPanel relativeCoordinatesRow;
         private System.Windows.Forms.FlowLayoutPanel stopWithWindowRow;

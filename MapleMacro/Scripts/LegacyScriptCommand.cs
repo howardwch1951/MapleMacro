@@ -7,7 +7,7 @@ namespace MapleMacro
     {
         public string Name { get; set; }
         public string Command { get; set; }
-        public Point Point { get; set; }
+        public Point? Point { get; set; }
         public bool LockWindow { get; set; }
     }
 }

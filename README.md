@@ -13,7 +13,11 @@ dotnet publish MapleMacro/MapleMacro.csproj -c Release -r win-x64 --self-contain
 
 從 Visual Studio 或發佈資料夾直接啟動時，可以使用其他功能。自動更新需透過 Velopack 安裝版或完整解壓縮的 Velopack 可攜版啟動。程式預設以目前使用者權限執行。若需要對以系統管理員身分執行的視窗送出輸入，請手動以相同權限啟動 MapleMacro。
 
-舊版 JSON 腳本載入時會自動轉換，可另存為新版格式。安裝版的設定與預設腳本資料夾在 `%AppData%\MapleMacro`，可攜版在解壓縮根目錄的 `Data`，開發時則在執行檔旁。從舊版搬移時，可在第一次啟動前將原本的 `MapleMacro.ini`（或舊版 `Config.json`）與 `ScriptsCommand` 複製至新位置。
+腳本儲存為 `.mmscript`，內容仍是 JSON，包含格式版本、指令清單、執行設定、熱鍵與編輯器選項。請從主視窗選單開啟或儲存腳本。舊版 `.json` 請用「匯入舊版腳本」，缺少的設定會採用預設值，轉換後可直接另存成 `.mmscript`。取消另存時，匯入內容會保留為未儲存腳本。
+
+目前鎖定的目標視窗，以及尚未加入清單的滑鼠、按鍵、文字與等待時間，只在本次使用期間保留。加入清單後，這些值才會成為腳本指令的一部分。
+
+預設腳本資料夾為 `Script`。安裝版在 `%AppData%\MapleMacro\Script`，可攜版在解壓縮根目錄的 `Data\Script`，開發時則在執行檔旁。若同一位置只有舊的 `ScriptsCommand` 資料夾，啟動時會嘗試將它更名為 `Script`。啟動先讀取 INI，開啟新版腳本後會套用該腳本的設定。
 
 ## 熱鍵與滑鼠座標
 
@@ -25,7 +29,7 @@ dotnet publish MapleMacro/MapleMacro.csproj -c Release -r win-x64 --self-contain
 
 - `MapleMacro/Forms` 放主視窗、腳本編輯器與其他表單。同一張表單的程式、Designer 和資源檔放在一起。
 - `Scripts` 放腳本格式、讀寫與排程。 `Input` 放鍵鼠掛鉤與輸入，`Windows` 放視窗吸附與圓角。
-- `Settings` 放 INI 設定，`Storage` 放通用檔案讀寫，`Updates` 放發行來源與更新檢查。
+- `Settings` 放 INI 設定，`Updates` 放發行來源與更新檢查。
 
 ## 發行新版
 
@@ -40,7 +44,7 @@ git push origin v2.0.0
 
 手動執行可用 `gh workflow run release.yml --ref v2.0.0`，工作流程須已存在於預設分支。首次沒有 Velopack 發行時會產生完整包，後續有前一版可下載時才會產生差異更新。註解標籤的內容會用作應用程式內的更新日誌。
 
-首度安裝請從 GitHub Releases 下載 `MapleMacro-win-Setup.exe`。若偏好可攜版，下載 `MapleMacro-win-Portable.zip` 並完整解壓縮，再執行根目錄的 `MapleMacro.exe`。
+首次使用請從 GitHub Releases 下載 `MapleMacro-win-Portable.zip`，完整解壓縮後執行根目錄的 `MapleMacro.exe`。新版只提供可攜版和 Velopack 更新檔。
 
 
 

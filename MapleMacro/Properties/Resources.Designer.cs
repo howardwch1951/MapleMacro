@@ -184,16 +184,6 @@ namespace MapleMacro.Properties {
         }
         
         /// <summary>
-        ///   查詢類型 System.Drawing.Bitmap 的當地語系化資源。
-        /// </summary>
-        public static System.Drawing.Bitmap rgbSpectrum {
-            get {
-                object obj = ResourceManager.GetObject("rgbSpectrum", resourceCulture);
-                return ((System.Drawing.Bitmap)(obj));
-            }
-        }
-        
-        /// <summary>
         ///   查詢類似 是 的當地語系化字串。
         /// </summary>
         public static string Yes {

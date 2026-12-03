@@ -71,14 +71,10 @@ namespace MapleMacro
             this.flowLayoutPanel1 = new System.Windows.Forms.FlowLayoutPanel();
             this.labVersion = new System.Windows.Forms.Label();
             this.label21 = new System.Windows.Forms.Label();
-            this.tbMenuBar = new System.Windows.Forms.TableLayoutPanel();
-            this.btnCheckUpdate = new System.Windows.Forms.Button();
             this.tmrCheckUpdate = new System.Windows.Forms.Timer(this.components);
             this.panelTitleBar.SuspendLayout();
             this.tbStatusBar.SuspendLayout();
             this.flowLayoutPanel1.SuspendLayout();
-            this.tbMenuBar.SuspendLayout();
-            this.btnScriptEditor = new System.Windows.Forms.Button();
             this.startButton = new System.Windows.Forms.Button();
             this.stopButton = new System.Windows.Forms.Button();
             this.runModeRow = new System.Windows.Forms.FlowLayoutPanel();
@@ -94,6 +90,16 @@ namespace MapleMacro
             this.executionStatusHeading = new System.Windows.Forms.Label();
             this.executionStatus = new System.Windows.Forms.TableLayoutPanel();
             this.dashboard = new System.Windows.Forms.TableLayoutPanel();
+            this.scriptMenu = new System.Windows.Forms.MenuStrip();
+            this.menuCheckUpdate = new System.Windows.Forms.ToolStripMenuItem();
+            this.btnScriptEditor = new System.Windows.Forms.ToolStripButton();
+            this.menuNewScript = new System.Windows.Forms.ToolStripMenuItem();
+            this.menuOpenScript = new System.Windows.Forms.ToolStripMenuItem();
+            this.menuSaveScript = new System.Windows.Forms.ToolStripMenuItem();
+            this.menuImportLegacyScript = new System.Windows.Forms.ToolStripMenuItem();
+            this.scriptInfoPanel = new System.Windows.Forms.Panel();
+            this.labScriptName = new System.Windows.Forms.Label();
+            this.txtScriptPath = new System.Windows.Forms.TextBox();
             this.runModeRow.SuspendLayout();
             this.intervalRow.SuspendLayout();
             this.durationRow.SuspendLayout();
@@ -688,55 +694,6 @@ namespace MapleMacro
             this.label21.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
             this.label21.ForeColor = System.Drawing.Color.FromArgb(27, 43, 63);
             //
-            // tbMenuBar
-            //
-            this.tbMenuBar.ColumnCount = 2;
-            this.tbMenuBar.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tbMenuBar.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 200F));
-            this.tbMenuBar.Controls.Add(this.btnCheckUpdate, 0, 0);
-            this.tbMenuBar.Controls.Add(this.btnScriptEditor, 1, 0);
-            this.tbMenuBar.Dock = System.Windows.Forms.DockStyle.Top;
-            this.tbMenuBar.Location = new System.Drawing.Point(0, 30);
-            this.tbMenuBar.Margin = new System.Windows.Forms.Padding(0);
-            this.tbMenuBar.Name = "tbMenuBar";
-            this.tbMenuBar.RowCount = 1;
-            this.tbMenuBar.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.tbMenuBar.Size = new System.Drawing.Size(644, 32);
-            this.tbMenuBar.TabIndex = 4;
-            this.tbMenuBar.BackColor = System.Drawing.Color.White;
-            //
-            // btnCheckUpdate
-            //
-            this.btnCheckUpdate.Anchor = System.Windows.Forms.AnchorStyles.Left;
-            this.btnCheckUpdate.AutoSize = true;
-            this.btnCheckUpdate.BackColor = System.Drawing.Color.FromArgb(239, 244, 250);
-            this.btnCheckUpdate.ForeColor = System.Drawing.Color.FromArgb(27, 43, 63);
-            this.btnCheckUpdate.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnCheckUpdate.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(192, 208, 228);
-            this.btnCheckUpdate.Font = new System.Drawing.Font("Microsoft JhengHei UI", 10F);
-            this.btnCheckUpdate.Margin = new System.Windows.Forms.Padding(8, 3, 3, 3);
-            this.btnCheckUpdate.Name = "btnCheckUpdate";
-            this.btnCheckUpdate.TabIndex = 0;
-            this.btnCheckUpdate.Text = "檢查更新";
-            this.btnCheckUpdate.UseVisualStyleBackColor = false;
-            this.btnCheckUpdate.Click += new System.EventHandler(this.btnCheckUpdate_Click);
-            //
-            // btnScriptEditor
-            //
-            this.btnScriptEditor.Anchor = System.Windows.Forms.AnchorStyles.Right;
-            this.btnScriptEditor.AutoSize = true;
-            this.btnScriptEditor.BackColor = System.Drawing.Color.FromArgb(239, 244, 250);
-            this.btnScriptEditor.ForeColor = System.Drawing.Color.FromArgb(27, 43, 63);
-            this.btnScriptEditor.Font = new System.Drawing.Font("Microsoft JhengHei UI", 10F);
-            this.btnScriptEditor.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnScriptEditor.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(192, 208, 228);
-            this.btnScriptEditor.Margin = new System.Windows.Forms.Padding(3, 3, 8, 3);
-            this.btnScriptEditor.Name = "btnScriptEditor";
-            this.btnScriptEditor.TabIndex = 1;
-            this.btnScriptEditor.Text = "腳本編輯器（隱藏）";
-            this.btnScriptEditor.UseVisualStyleBackColor = false;
-            this.btnScriptEditor.Click += new System.EventHandler(this.btnScriptEditor_Click);
-            //
             // tmrCheckUpdate
             //
             this.tmrCheckUpdate.Enabled = true;
@@ -959,14 +916,102 @@ namespace MapleMacro
             this.dashboard.Controls.Add(this.executionSettings, 0, 0);
             this.dashboard.Controls.Add(this.executionStatus, 1, 0);
             //
+            // scriptMenu
+            //
+            this.scriptMenu.BackColor = System.Drawing.Color.White;
+            this.scriptMenu.Dock = System.Windows.Forms.DockStyle.Top;
+            this.scriptMenu.Font = new System.Drawing.Font("Microsoft JhengHei UI", 10F);
+            this.scriptMenu.ForeColor = System.Drawing.Color.FromArgb(27, 43, 63);
+            this.scriptMenu.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
+                this.menuNewScript, this.menuOpenScript, this.menuSaveScript, this.menuImportLegacyScript,
+                this.menuCheckUpdate, this.btnScriptEditor });
+            this.scriptMenu.LayoutStyle = System.Windows.Forms.ToolStripLayoutStyle.HorizontalStackWithOverflow;
+            this.scriptMenu.Location = new System.Drawing.Point(0, 36);
+            this.scriptMenu.Name = "scriptMenu";
+            this.scriptMenu.Padding = new System.Windows.Forms.Padding(4, 2, 0, 2);
+            this.scriptMenu.RenderMode = System.Windows.Forms.ToolStripRenderMode.System;
+            this.scriptMenu.Size = new System.Drawing.Size(656, 28);
+            //
+            // menuNewScript
+            //
+            this.menuNewScript.Name = "menuNewScript";
+            this.menuNewScript.Text = "開新腳本";
+            this.menuNewScript.Click += this.menuNewScript_Click;
+            //
+            // menuOpenScript
+            //
+            this.menuOpenScript.Name = "menuOpenScript";
+            this.menuOpenScript.Text = "開啟腳本";
+            this.menuOpenScript.Click += this.menuOpenScript_Click;
+            //
+            // menuSaveScript
+            //
+            this.menuSaveScript.Name = "menuSaveScript";
+            this.menuSaveScript.Text = "儲存腳本";
+            this.menuSaveScript.Click += this.menuSaveScript_Click;
+            //
+            // menuImportLegacyScript
+            //
+            this.menuImportLegacyScript.Name = "menuImportLegacyScript";
+            this.menuImportLegacyScript.Text = "匯入舊版腳本";
+            this.menuImportLegacyScript.Click += this.menuImportLegacyScript_Click;
+            //
+            // menuCheckUpdate
+            //
+            this.menuCheckUpdate.Name = "menuCheckUpdate";
+            this.menuCheckUpdate.Text = "檢查更新";
+            this.menuCheckUpdate.Click += this.menuCheckUpdate_Click;
+            //
+            // btnScriptEditor
+            //
+            this.btnScriptEditor.Alignment = System.Windows.Forms.ToolStripItemAlignment.Right;
+            this.btnScriptEditor.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text;
+            this.btnScriptEditor.Margin = new System.Windows.Forms.Padding(0, 0, 2, 0);
+            this.btnScriptEditor.Name = "btnScriptEditor";
+            this.btnScriptEditor.Overflow = System.Windows.Forms.ToolStripItemOverflow.Never;
+            this.btnScriptEditor.Padding = new System.Windows.Forms.Padding(8, 1, 8, 1);
+            this.btnScriptEditor.Text = "腳本編輯器（關閉）";
+            this.btnScriptEditor.Click += this.btnScriptEditor_Click;
+            this.btnScriptEditor.Paint += this.btnScriptEditor_Paint;
+            //
+            // scriptInfoPanel
+            //
+            this.scriptInfoPanel.Controls.Add(this.txtScriptPath);
+            this.scriptInfoPanel.Controls.Add(this.labScriptName);
+            this.scriptInfoPanel.Dock = System.Windows.Forms.DockStyle.Bottom;
+            this.scriptInfoPanel.Name = "scriptInfoPanel";
+            this.scriptInfoPanel.Padding = new System.Windows.Forms.Padding(10, 4, 10, 4);
+            this.scriptInfoPanel.Height = 53;
+            //
+            // labScriptName
+            //
+            this.labScriptName.AutoEllipsis = true;
+            this.labScriptName.Dock = System.Windows.Forms.DockStyle.Top;
+            this.labScriptName.Font = new System.Drawing.Font("Microsoft JhengHei UI", 10F);
+            this.labScriptName.ForeColor = System.Drawing.Color.FromArgb(27, 43, 63);
+            this.labScriptName.Height = 22;
+            this.labScriptName.Name = "labScriptName";
+            this.labScriptName.Text = "目前腳本：未命名（尚未儲存）";
+            this.labScriptName.UseMnemonic = false;
+            //
+            // txtScriptPath
+            //
+            this.txtScriptPath.AccessibleName = "目前腳本的完整路徑";
+            this.txtScriptPath.BackColor = System.Drawing.Color.White;
+            this.txtScriptPath.Dock = System.Windows.Forms.DockStyle.Top;
+            this.txtScriptPath.Font = new System.Drawing.Font("Microsoft JhengHei UI", 9F);
+            this.txtScriptPath.Name = "txtScriptPath";
+            this.txtScriptPath.ReadOnly = true;
+            //
             // MainForm
             //
             this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
             this.BackColor = System.Drawing.Color.FromArgb(239, 244, 250);
-            this.ClientSize = new System.Drawing.Size(656, 270);
+            this.ClientSize = new System.Drawing.Size(656, 319);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.None;
             this.MaximizeBox = false;
+            this.MainMenuStrip = this.scriptMenu;
             this.Name = "MainForm";
             this.Padding = new System.Windows.Forms.Padding(0);
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.MainForm_FormClosing);
@@ -974,8 +1019,9 @@ namespace MapleMacro
             this.Shown += new System.EventHandler(this.MainForm_Shown);
             this.Text = "MapleMacro";
             this.Controls.Add(this.dashboard);
-            this.Controls.Add(this.tbMenuBar);
+            this.Controls.Add(this.scriptInfoPanel);
             this.Controls.Add(this.tbStatusBar);
+            this.Controls.Add(this.scriptMenu);
             this.Controls.Add(this.panelTitleBar);
             this.dashboard.ResumeLayout(false);
             this.dashboard.PerformLayout();
@@ -999,8 +1045,6 @@ namespace MapleMacro
             this.intervalRow.PerformLayout();
             this.runModeRow.ResumeLayout(false);
             this.runModeRow.PerformLayout();
-            this.tbMenuBar.ResumeLayout(false);
-            this.tbMenuBar.PerformLayout();
             this.flowLayoutPanel1.ResumeLayout(false);
             this.flowLayoutPanel1.PerformLayout();
             this.tbStatusBar.ResumeLayout(false);
@@ -1054,9 +1098,6 @@ namespace MapleMacro
         private System.Windows.Forms.Timer tmrCheckUpdate;
         private System.Windows.Forms.Label labNextCommandLabel;
         private System.Windows.Forms.Label labNextCommand;
-        private System.Windows.Forms.TableLayoutPanel tbMenuBar;
-        private System.Windows.Forms.Button btnCheckUpdate;
-        private System.Windows.Forms.Button btnScriptEditor;
         private System.Windows.Forms.Button startButton;
         private System.Windows.Forms.Button stopButton;
         private System.Windows.Forms.FlowLayoutPanel runModeRow;
@@ -1072,5 +1113,15 @@ namespace MapleMacro
         private System.Windows.Forms.Label executionStatusHeading;
         private System.Windows.Forms.TableLayoutPanel executionStatus;
         private System.Windows.Forms.TableLayoutPanel dashboard;
+        private System.Windows.Forms.MenuStrip scriptMenu;
+        private System.Windows.Forms.ToolStripMenuItem menuCheckUpdate;
+        private System.Windows.Forms.ToolStripButton btnScriptEditor;
+        private System.Windows.Forms.ToolStripMenuItem menuNewScript;
+        private System.Windows.Forms.ToolStripMenuItem menuOpenScript;
+        private System.Windows.Forms.ToolStripMenuItem menuSaveScript;
+        private System.Windows.Forms.ToolStripMenuItem menuImportLegacyScript;
+        private System.Windows.Forms.Panel scriptInfoPanel;
+        private System.Windows.Forms.Label labScriptName;
+        private System.Windows.Forms.TextBox txtScriptPath;
     }
 }

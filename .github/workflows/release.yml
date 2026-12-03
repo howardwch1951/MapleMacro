@@ -87,7 +87,7 @@ jobs:
           if ($notes.Count -eq 0) { $notes = @('本版本沒有其他更新項目。') }
           $notes | Set-Content -LiteralPath notes.md -Encoding utf8
 
-      - name: Pack installers and updates
+      - name: Pack portable app and updates
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -95,22 +95,50 @@ jobs:
           $packArgs = @('pack', '--packId', 'MapleMacro', '--packVersion', $env:VERSION,
             '--packDir', $env:PUBLISH_DIR, '--mainExe', 'MapleMacro.exe',
             '--icon', 'MapleMacro/Icon.ico', '--runtime', 'win-x64', '--channel', 'win',
-            '--outputDir', $env:RELEASE_DIR, '--releaseNotes', 'notes.md')
+            '--outputDir', $env:RELEASE_DIR, '--releaseNotes', 'notes.md', '--noInst')
           vpk @packArgs
 
-      - name: Publish GitHub Release
+      - name: Remove local legacy release index
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.version.outputs.version }}
-          RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          vpk upload github --repoUrl $env:REPO_URL --token $env:GH_TOKEN --publish --releaseName "MapleMacro v$env:VERSION" --tag $env:RELEASE_TAG --channel win --outputDir $env:RELEASE_DIR
+          $legacyIndex = Join-Path $env:RELEASE_DIR 'RELEASES'
+          if (Test-Path -LiteralPath $legacyIndex -PathType Leaf) {
+            Remove-Item -LiteralPath $legacyIndex -Force
+          }
+          if (!(Test-Path -LiteralPath (Join-Path $env:RELEASE_DIR 'releases.win.json') -PathType Leaf)) {
+            throw 'The Velopack Windows update feed is missing.'
+          }
 
-      - name: Update GitHub Release Notes
+      - name: Upload draft GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          gh release edit "$env:RELEASE_TAG" --notes-file notes.md
+          vpk upload github --repoUrl $env:REPO_URL --token $env:GH_TOKEN --releaseName "$env:RELEASE_TAG" --tag $env:RELEASE_TAG --channel win --outputDir $env:RELEASE_DIR
+
+      - name: Publish portable GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $releaseJson = gh release view "$env:RELEASE_TAG" --json isDraft,assets
+          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the draft release.' }
+          $release = $releaseJson | ConvertFrom-Json
+          if (!$release.isDraft) { throw 'Expected a draft release before filtering assets.' }
+
+          # Velopack recreates RELEASES during GitHub upload for the default Windows channel.
+          $assets = @($release.assets | ForEach-Object { $_.name })
+          if ($assets -ccontains 'RELEASES') {
+            gh release delete-asset "$env:RELEASE_TAG" RELEASES --yes
+            if ($LASTEXITCODE -ne 0) { throw 'Could not remove the legacy index from the draft.' }
+            $assets = @($assets | Where-Object { $_ -cne 'RELEASES' })
+          }
+          if ($assets -cnotcontains 'MapleMacro-win-Portable.zip' -or
+              $assets -cnotcontains 'releases.win.json' -or
+              !($assets -like 'MapleMacro-*-full.nupkg') -or
+              ($assets | Where-Object { $_ -cnotmatch '^(MapleMacro-win-Portable\.zip|MapleMacro-.+-(full|delta)\.nupkg|releases\.win\.json)$' })) {
+            throw 'Unexpected or missing assets. The release remains a draft.'
+          }
+          gh release edit "$env:RELEASE_TAG" --notes-file notes.md --draft=false

@@ -41,16 +41,14 @@ namespace MapleMacro
         private const int ScRestore = 0xF120;
         private const int SwShow = 5;
         private const int SwRestore = 9;
-        private const string BringTargetForwardSetting = "BringTargetForward";
         private const string TargetWindowLostMessage = "找不到原本鎖定的目標視窗，腳本已停止。請重新鎖定視窗後再執行。";
         #endregion
 
         #region 欄位
         double waitSeconds = 0;
-        public string scriptFileName = string.Empty;
-        public string ScriptFilePath = string.Empty;
         private IntPtr targetWindow;
         private uint targetProcessId;
+        private ScriptWindowTarget targetIdentity;
         string keyType = string.Empty;
         private CancellationTokenSource scriptCancellation;
         public bool IsScriptRun => scriptCancellation != null;
@@ -61,7 +59,7 @@ namespace MapleMacro
         private AutoHotkeyEngine ahk;
         public ScriptCommand CurrentCommand = new ScriptCommand();
         public ScriptCommand NextCommand = new ScriptCommand();
-        public BindingList<ScriptCommand> Commands = new BindingList<ScriptCommand>();
+        public BindingList<ScriptCommand> Commands { get; } = new BindingList<ScriptCommand>();
         ILog log;
         private readonly MainForm mainForm;
         #endregion
@@ -95,12 +93,8 @@ namespace MapleMacro
             targetAvailabilityTimer.Tick += (sender, args) =>
             {
                 if (targetWindow != IntPtr.Zero && !HasTargetWindow())
-                    ClearTargetWindow();
+                    DetachTargetWindow();
             };
-            IniSettings.BindField("HotKeys", "設定座標", txtSetPoint);
-            chbBringTargetForward.Checked = IniSettings.ReadBool("Editor", BringTargetForwardSetting, true);
-            chbBringTargetForward.CheckedChanged += (sender, args) =>
-                IniSettings.Set("Editor", BringTargetForwardSetting, chbBringTargetForward.Checked.ToString());
         }
 
         private void frmScriptEditor_Load(object sender, EventArgs e)
@@ -108,8 +102,6 @@ namespace MapleMacro
             try
             {
                 SetInitialLocation();
-                cmbMouseType.SelectedIndex = 0;
-                cmbKeyType.SelectedIndex = 0;
                 RefreshWindowOptions();
 
             }
@@ -128,7 +120,11 @@ namespace MapleMacro
                 {
                     if (AppPrompt.Show(mainForm, "是否恢復上一次使用的腳本?", "提示", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                     {
-                        OpenScript(IniSettings.LastScript);
+                        string path = IniSettings.LastScript;
+                        if (string.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase))
+                            ImportLegacyScript(path);
+                        else
+                            OpenScript(path);
                     }
                     else
                     {
@@ -211,7 +207,7 @@ namespace MapleMacro
             try
             {
                 using (var process = Process.GetProcessById((int)processId))
-                    SetTargetWindow(candidate, processId, process.ProcessName);
+                    SetTargetWindow(candidate, processId, new ScriptWindowTarget(process.ProcessName, title.ToString()));
                 StopWindowSelection();
                 return true;
             }
@@ -227,14 +223,15 @@ namespace MapleMacro
         [DllImport("kernel32.dll")]
         private static extern uint GetCurrentProcessId();
 
-        private void SetTargetWindow(IntPtr handle, uint processId, string name)
+        private void SetTargetWindow(IntPtr handle, uint processId, ScriptWindowTarget identity)
         {
-            if (targetWindow != handle && chbLockPoint.Checked)
+            if (!applyingScriptSettings && chbLockPoint.Checked &&
+                (targetIdentity != identity || (targetWindow != IntPtr.Zero && targetWindow != handle)))
                 ClearCapturedCoordinates();
+            targetIdentity = identity;
             targetWindow = handle;
             targetAvailabilityTimer?.Start();
             targetProcessId = processId;
-            txtWindowName.Text = name;
             RefreshWindowOptions();
         }
 
@@ -316,34 +313,38 @@ namespace MapleMacro
 
         private void chbLock_CheckedChanged(object sender, EventArgs e)
         {
-            if (!chbLockWindow.Checked)
+            if (!applyingScriptSettings && !chbLockWindow.Checked)
             {
                 StopWindowSelection();
-                ClearTargetWindow();
+                targetIdentity = null;
+                DetachTargetWindow();
+                chbLockPoint.Checked = false;
+                chbStop.Checked = false;
             }
             RefreshWindowOptions();
         }
 
-        private void ClearTargetWindow()
+        private void DetachTargetWindow()
         {
             targetAvailabilityTimer?.Stop();
             targetWindow = IntPtr.Zero;
             targetProcessId = 0;
-            txtWindowName.Clear();
-            chbLockPoint.Checked = false;
-            chbStop.Checked = false;
             RefreshWindowOptions();
         }
 
         private void RefreshWindowOptions()
         {
             panelLock.Enabled = chbLockWindow.Checked;
-            chbLockPoint.Enabled = chbStop.Enabled = chbBringTargetForward.Enabled =
-                chbLockWindow.Checked && HasTargetWindow();
+            bool available = HasTargetWindow();
+            chbLockPoint.Enabled = chbStop.Enabled = chbBringTargetForward.Enabled = chbLockWindow.Checked && available;
+            txtWindowName.Text = !chbLockWindow.Checked || targetIdentity == null ? "" :
+                available ? targetIdentity.ProcessName : $"{targetIdentity.ProcessName}（未找到）";
         }
 
         private void chbLockPoint_CheckedChanged(object sender, EventArgs e)
         {
+            if (applyingScriptSettings)
+                return;
             ClearCapturedCoordinates();
             var toConvert = Commands.Where(command =>
                 command.Type == "滑鼠" && command.IsLockPoint != chbLockPoint.Checked).ToArray();
@@ -378,17 +379,20 @@ namespace MapleMacro
             }
         }
 
-        private void txtWindowName_TextChanged(object sender, EventArgs e) => RefreshWindowOptions();
-
         #endregion
 
         #region 腳本執行與目標前景
         internal void StopScript() => scriptCancellation?.Cancel();
 
-        internal bool CanRunWithCurrentTarget() =>
-            HasTargetWindow() ||
-            (!chbLockPoint.Checked && !chbStop.Checked &&
-                !Commands.Any(command => command.IsLockPoint && IsMouseCommand(command)));
+        internal bool CanRunWithCurrentTarget()
+        {
+            if (HasTargetWindow() || TryRestoreTargetWindow())
+                return true;
+            bool lockRequired = chbLockWindow.Checked &&
+                (chbLockPoint.Checked || chbStop.Checked || (chbBringTargetForward.Checked && targetIdentity != null));
+            return !lockRequired &&
+                !Commands.Any(command => command.IsLockPoint && IsMouseCommand(command));
+        }
 
         private static bool IsMouseCommand(ScriptCommand command) => command.Type.Contains("滑鼠");
 
@@ -1052,92 +1056,6 @@ namespace MapleMacro
         }
         #endregion
 
-        #region 腳本載入與儲存
-        private void menuLoadScript_Click(object sender, EventArgs e)
-        {
-            LoadScript();
-        }
-
-        public void LoadScript()
-        {
-            using (var dialog = new OpenFileDialog
-            {
-                InitialDirectory = AppDataPaths.ScriptsDirectory,
-                Filter = "腳本設定檔 (*.json)|*.json"
-            })
-            {
-                if (dialog.ShowDialog(this) != DialogResult.OK)
-                    return;
-                try
-                {
-                    OpenScript(dialog.FileName);
-                }
-                catch (Exception ex)
-                {
-                    log.Error(ex);
-                    AppPrompt.Show(this, ex.Message, "無法載入腳本", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-            }
-        }
-
-        private void OpenScript(string path)
-        {
-            var commands = ScriptFile.Read(path, out bool converted);
-            Commands = new BindingList<ScriptCommand>(commands);
-            dgvCommand.DataSource = Commands;
-            dgvCommand.CurrentCell = null;
-            ScriptFilePath = converted ? "" : path;
-            txtScriptFileName.Text = scriptFileName = converted ? "" : Path.GetFileName(path);
-            IniSettings.SaveLastScripts(ScriptFilePath);
-            if (converted)
-                AppPrompt.Show(this, "已轉換舊版腳本。請另存為新版格式。", "腳本編輯器");
-        }
-
-        private void menuSaveScript_Click(object sender, EventArgs e)
-        {
-            SaveScripts();
-        }
-
-        internal DialogResult SaveScripts()
-        {
-            using (var dialog = new SaveFileDialog
-            {
-                Filter = "腳本設定檔 (*.json)|*.json",
-                Title = "儲存腳本",
-                InitialDirectory = AppDataPaths.ScriptsDirectory,
-                FileName = string.IsNullOrEmpty(scriptFileName) ? "ScriptsCommand" : scriptFileName
-            })
-            {
-                if (dialog.ShowDialog(this) != DialogResult.OK)
-                    return DialogResult.Cancel;
-
-                try
-                {
-                    ScriptFile.Write(dialog.FileName, Commands);
-                    ScriptFilePath = dialog.FileName;
-                    txtScriptFileName.Text = scriptFileName = Path.GetFileName(ScriptFilePath);
-                    IniSettings.SaveLastScripts(ScriptFilePath);
-                    return DialogResult.OK;
-                }
-                catch (Exception ex)
-                {
-                    log.Error(ex);
-                    AppPrompt.Show(this, ex.Message, "無法儲存腳本", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return DialogResult.Cancel;
-                }
-            }
-        }
-
-        private void menuClearScript_Click(object sender, EventArgs e)
-        {
-            Commands.Clear();
-            dgvCommand.DataSource = Commands;
-            txtScriptFileName.Text = scriptFileName = ScriptFilePath = string.Empty;
-            IniSettings.SaveLastScripts(null);
-        }
-
-        #endregion
-
         #region 視窗關閉與執行狀態
         private void btnClose_Click(object sender, EventArgs e)
         {
@@ -1164,7 +1082,7 @@ namespace MapleMacro
             // Lock the editor surface and window actions while a script is running.
             panelTitleBar.Enabled = true;
             btnClose.Enabled = !running;
-            tbMenuBar.Enabled = panelMain.Enabled = !running;
+            panelMain.Enabled = !running;
             dgvCommand.ReadOnly = running;
             if (!running)
                 RefreshCommandActions();

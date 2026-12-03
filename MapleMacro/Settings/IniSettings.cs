@@ -70,6 +70,24 @@ namespace MapleMacro
                 return;
 
             fields[key] = value;
+            ScheduleSave();
+        }
+
+        internal static void RemoveKeys(string section, params string[] keys)
+        {
+            ReadConfigFile();
+            if (!sections.TryGetValue(section, out var fields))
+                return;
+
+            bool removed = false;
+            foreach (string key in keys)
+                removed |= fields.Remove(key);
+            if (removed)
+                ScheduleSave();
+        }
+
+        private static void ScheduleSave()
+        {
             dirty = true;
             if (writeTimer == null)
             {
@@ -131,13 +149,6 @@ namespace MapleMacro
         #endregion
 
         #region 控制項與工作階段設定
-        internal static void BindField(string section, string key, TextBox control)
-        {
-            control.Text = Read(section, key, control.Text);
-            Set(section, key, control.Text);
-            control.TextChanged += (sender, args) => Set(section, key, control.Text);
-        }
-
         internal static void SaveLastScripts(string path) =>
             Set("Session", "LastScript", File.Exists(path) ? path : "");
 

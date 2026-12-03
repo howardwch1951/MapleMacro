@@ -20,7 +20,6 @@ namespace MapleMacro
         #region 欄位
         int loopIntervalSeconds = 0;
         int runDurationSeconds = 0;
-        int originalRunDurationSeconds = 0;
         private readonly KeyboardHook kbHook = new KeyboardHook();
         private bool globalHotKeysAvailable;
         private readonly UpdateService update = UpdateService.Instance;
@@ -47,26 +46,13 @@ namespace MapleMacro
             try
             {
                 IniSettings.ReadConfigFile();
+                ScriptPreferences.RemoveStoredDraftFields();
 
-                Directory.CreateDirectory(AppDataPaths.ScriptsDirectory);
+                AppDataPaths.InitializeScriptsDirectory();
                 if (!File.Exists(AppDataPaths.LogConfiguration))
                     File.WriteAllText(AppDataPaths.LogConfiguration, Resources.log4net_config);
                 log4net.Config.XmlConfigurator.ConfigureAndWatch(new FileInfo(AppDataPaths.LogConfiguration));
 
-                // 還原熱鍵與執行模式。
-                IniSettings.BindField("HotKeys", "開始", txtStart);
-                IniSettings.BindField("HotKeys", "停止", txtStop);
-                IniSettings.BindField("Execution", "執行間隔(時)", txtHours);
-                IniSettings.BindField("Execution", "執行間隔(分)", txtMinutes);
-                IniSettings.BindField("Execution", "執行間隔(秒)", txtSeconds);
-                IniSettings.BindField("Execution", "限時(時)", txtEndHours);
-                IniSettings.BindField("Execution", "限時(分)", txtEndMinutes);
-                IniSettings.BindField("Execution", "限時(秒)", txtEndSeconds);
-                string mode = IniSettings.Read("Execution", "Mode", "Loop");
-                if (mode == "Single")
-                    rbtnSingle.Checked = true;
-                else if (mode == "Timed")
-                    rbtnLoopInTime.Checked = true;
                 labVersion.Text = update.CurrentVersion;
 
                 IniSettings.Set("Session", "Version", update.CurrentVersion);
@@ -84,7 +70,7 @@ namespace MapleMacro
             try
             {
                 scriptEditor = new frmScriptEditor(this);
-                NormalizeHotKeys();
+                scriptEditor.InitializeScriptSession();
                 globalHotKeysAvailable = kbHook.Start();
                 if (!globalHotKeysAvailable)
                 {
@@ -120,8 +106,7 @@ namespace MapleMacro
             durationRow.Visible = rbtnLoopInTime.Checked;
             labLoopSeconds.Visible = rbtnLoop.Checked;
 
-            if (LicenseManager.UsageMode != LicenseUsageMode.Designtime)
-                IniSettings.Set("Execution", "Mode", rbtnLoopInTime.Checked ? "Timed" : rbtnSingle.Checked ? "Single" : "Loop");
+            scriptEditor?.UpdateScriptSettings();
         }
 
         #endregion
@@ -150,7 +135,6 @@ namespace MapleMacro
                 return;
             }
 
-            originalRunDurationSeconds = runDurationSeconds;
             var visibleWindows = Application.OpenForms.Cast<Form>().Where(window => window.Visible)
                 .Select(window => new { Window = window, State = window.WindowState }).ToArray();
             bool trackingWasPaused = IniSettings.WindowTrackingPaused;
@@ -216,16 +200,6 @@ namespace MapleMacro
             SetSecondaryWindowsRunning(false);
             labLoopSeconds.Text = $"間隔 {loopIntervalSeconds} 秒";
 
-            if (rbtnLoopInTime.Checked)
-            {
-                int hours = originalRunDurationSeconds / 3600; // 取得小時數
-                int minutes = (originalRunDurationSeconds % 3600) / 60; // 取得分鐘數
-                int seconds = originalRunDurationSeconds % 60; // 取得秒數
-
-                txtEndHours.Text = hours.ToString();
-                txtEndMinutes.Text = minutes.ToString();
-                txtEndSeconds.Text = seconds.ToString();
-            }
         }
         #endregion
 
@@ -532,12 +506,8 @@ namespace MapleMacro
 
         private bool ConfirmScriptSaved(string title)
         {
-            var commands = scriptEditor.Commands;
-            string savedPath = scriptEditor.ScriptFilePath;
-            bool changed = string.IsNullOrEmpty(savedPath) || !File.Exists(savedPath)
-                ? commands.Count > 0
-                : !(JsonFile.Read<BindingList<ScriptCommand>>(savedPath)?.SequenceEqual(commands) ?? false);
-            if (!changed)
+            scriptEditor.CommitPendingEdit();
+            if (!scriptEditor.IsDirty)
                 return true;
 
             var answer = AppPrompt.Show(this, "要儲存目前的腳本嗎？", title,
@@ -595,15 +565,15 @@ namespace MapleMacro
             if (!update.IsInstalled)
             {
                 if (manual)
-                    AppPrompt.Show(this, "這份程式尚未透過 Velopack 安裝。請從 GitHub Releases 下載安裝檔後使用自動更新。", "檢查更新");
+                    AppPrompt.Show(this, "目前的啟動方式不支援自動更新。請從 GitHub Releases 下載 MapleMacro 可攜版，完整解壓縮後從根目錄啟動。", "檢查更新");
                 return;
             }
 
             checkingUpdate = true;
             lastUpdateCheck = DateTime.Now;
-            btnCheckUpdate.Enabled = false;
+            menuCheckUpdate.Enabled = false;
             if (manual)
-                btnCheckUpdate.Text = "檢查更新中…";
+                menuCheckUpdate.Text = "檢查更新中…";
             try
             {
                 var available = await update.CheckAsync();
@@ -633,13 +603,13 @@ namespace MapleMacro
 
                 installingUpdate = true;
                 startButton.Enabled = false;
-                btnScriptEditor.Enabled = false;
+                scriptMenu.Enabled = false;
                 SetSecondaryWindowsRunning(true);
-                btnCheckUpdate.Text = "正在下載更新…";
+                menuCheckUpdate.Text = "正在下載更新…";
                 var progress = new Progress<int>(percent =>
                 {
                     if (installingUpdate && !IsDisposed)
-                        btnCheckUpdate.Text = $"正在下載更新 {percent}%";
+                        menuCheckUpdate.Text = $"正在下載更新 {percent}%";
                 });
                 await update.DownloadAsync(available, ((IProgress<int>)progress).Report, appLifetime.Token);
                 appLifetime.Token.ThrowIfCancellationRequested();
@@ -648,7 +618,7 @@ namespace MapleMacro
                 IniSettings.Set("Session", PendingNotesVersion, release.Version.ToString());
                 IniSettings.Set("Session", PendingNotesText, JsonConvert.SerializeObject(release.NotesMarkdown ?? ""));
                 IniSettings.SaveConfigFile();
-                btnCheckUpdate.Text = "正在重新啟動…";
+                menuCheckUpdate.Text = "正在重新啟動…";
                 update.ApplyAndRestart(available);
             }
             catch (OperationCanceledException) when (appLifetime.IsCancellationRequested)
@@ -669,15 +639,15 @@ namespace MapleMacro
                     if (!IsDisposed && !Disposing)
                     {
                         startButton.Enabled = true;
-                        btnScriptEditor.Enabled = true;
+                        scriptMenu.Enabled = true;
                         SetSecondaryWindowsRunning(false);
                     }
                 }
                 checkingUpdate = false;
                 if (!IsDisposed && !Disposing)
                 {
-                    btnCheckUpdate.Enabled = !IsExecutionLocked;
-                    btnCheckUpdate.Text = "檢查更新";
+                    menuCheckUpdate.Enabled = !IsExecutionLocked;
+                    menuCheckUpdate.Text = "檢查更新";
                 }
             }
         }
@@ -694,7 +664,7 @@ namespace MapleMacro
                 new frmReleaseNotes(this, notes).Show(this);
         }
 
-        private async void btnCheckUpdate_Click(object sender, EventArgs e) => await CheckUpdateAsync(true);
+        private async void menuCheckUpdate_Click(object sender, EventArgs e) => await CheckUpdateAsync(true);
 
         #endregion
 
@@ -711,8 +681,8 @@ namespace MapleMacro
             // script is running. Its window actions and all other settings stay locked.
             panelTitleBar.Enabled = true;
             btnMinimum.Enabled = btnClose.Enabled = !running;
-            tbMenuBar.Enabled = executionSettings.Enabled = !running;
-            btnCheckUpdate.Enabled = !running && !checkingUpdate;
+            scriptMenu.Enabled = executionSettings.Enabled = !running;
+            menuCheckUpdate.Enabled = !running && !checkingUpdate;
             labStatus.Text = running ? "執行中" : globalHotKeysAvailable ? "待命" : $"全域熱鍵未啟用 ({kbHook.InstallError})";
             labStatus.ForeColor = running ? Color.FromArgb(15, 112, 81) : Color.FromArgb(70, 90, 114);
         }
@@ -748,10 +718,22 @@ namespace MapleMacro
         private void UpdateScriptEditorButton()
         {
             bool isOpen = scriptEditor?.Visible == true;
-            btnScriptEditor.Text = isOpen ? "腳本編輯器（開啟）" : "腳本編輯器（隱藏）";
+            btnScriptEditor.Checked = isOpen;
+            btnScriptEditor.Text = isOpen ? "腳本編輯器（開啟）" : "腳本編輯器（關閉）";
             btnScriptEditor.AccessibleName = btnScriptEditor.Text;
             btnScriptEditor.BackColor = isOpen ? Color.FromArgb(218, 235, 255) : Color.FromArgb(239, 244, 250);
             btnScriptEditor.ForeColor = isOpen ? Color.FromArgb(19, 68, 130) : Color.FromArgb(27, 43, 63);
+        }
+
+        private void btnScriptEditor_Paint(object sender, PaintEventArgs e)
+        {
+            var button = (ToolStripButton)sender;
+            if (button.Width < 2 || button.Height < 2)
+                return;
+
+            var border = Rectangle.Inflate(new Rectangle(Point.Empty, button.Size), -1, -1);
+            using var pen = new Pen(button.Checked ? Color.FromArgb(103, 153, 214) : Color.FromArgb(174, 191, 212));
+            e.Graphics.DrawRectangle(pen, border);
         }
 
         #endregion
