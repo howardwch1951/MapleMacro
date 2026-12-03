@@ -11,7 +11,9 @@ dotnet build -c Release
 dotnet publish MapleMacro/MapleMacro.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish
 ```
 
-從 Visual Studio 或發佈資料夾直接啟動時，可以使用其他功能。自動更新需透過 Velopack 安裝版或完整解壓縮的 Velopack 可攜版啟動。程式預設以目前使用者權限執行。若需要對以系統管理員身分執行的視窗送出輸入，請手動以相同權限啟動 MapleMacro。
+MapleMacro 必須以系統管理員身分執行。從一般權限啟動時，Windows 會要求確認 UAC 或輸入系統管理員認證。取消 UAC 就會結束啟動。若要使用 Visual Studio 偵錯，請以系統管理員身分開啟 Visual Studio。
+
+自動更新需透過 Velopack 安裝版或完整解壓縮的 Velopack 可攜版啟動。
 
 腳本儲存為 `.mmscript`，內容仍是 JSON，包含格式版本、指令清單、執行設定、熱鍵與編輯器選項。請從主視窗選單開啟或儲存腳本。舊版 `.json` 請用「匯入舊版腳本」，缺少的設定會採用預設值，轉換後可直接另存成 `.mmscript`。取消另存時，匯入內容會保留為未儲存腳本。
 
