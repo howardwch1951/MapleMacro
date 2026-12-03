@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace MapleMacro
@@ -14,6 +16,7 @@ namespace MapleMacro
         private const int WM_ALTDOWN = 0x0104;
         private const int WM_ALTUP = 0x0105;
         private const int LLKHF_INJECTED = 0x10;
+        private const uint WM_QUIT = 0x0012;
 
         #region Win32 鍵盤掛鉤
         private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
@@ -30,8 +33,34 @@ namespace MapleMacro
         [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         private static extern IntPtr GetModuleHandle(string lpModuleName);
 
-        private LowLevelKeyboardProc _proc;
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
+
+        [DllImport("user32.dll")]
+        private static extern bool PeekMessage(out Message message, IntPtr window, uint min, uint max, uint remove);
+
+        [DllImport("user32.dll")]
+        private static extern int GetMessage(out Message message, IntPtr window, uint min, uint max);
+
+        [DllImport("user32.dll")]
+        private static extern bool PostThreadMessage(uint threadId, uint message, IntPtr wParam, IntPtr lParam);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Message
+        {
+            public IntPtr Window;
+            public uint Id;
+            public UIntPtr WParam;
+            public IntPtr LParam;
+            public uint Time;
+            public int X;
+            public int Y;
+            public uint Private;
+        }
+
         private IntPtr _hookId = IntPtr.Zero;
+        private Thread hookThread;
+        private uint hookThreadId;
         private int ownInputDepth;
         internal int InstallError { get; private set; }
 
@@ -43,30 +72,59 @@ namespace MapleMacro
         #region 掛鉤啟停與模擬輸入
         public bool Start()
         {
-            if (_hookId != IntPtr.Zero)
+            if (hookThread?.IsAlive == true)
                 return true;
 
-            _proc = HookCallback;
-            _hookId = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(null), 0);
-            InstallError = _hookId == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
-            return _hookId != IntPtr.Zero;
+            var installed = new TaskCompletionSource<bool>();
+            hookThread = new Thread(() => RunMessageLoop(installed))
+            {
+                IsBackground = true,
+                Name = "MapleMacro keyboard hook"
+            };
+            hookThread.Start();
+            return installed.Task.GetAwaiter().GetResult();
         }
 
         public void Stop()
         {
-            if (_hookId != IntPtr.Zero)
+            if (hookThread?.IsAlive != true)
+                return;
+
+            if (PostThreadMessage(hookThreadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero))
+                hookThread.Join();
+        }
+
+        private void RunMessageLoop(TaskCompletionSource<bool> installed)
+        {
+            hookThreadId = GetCurrentThreadId();
+            // 先建立訊息佇列，讓 Stop 可以通知掛鉤執行緒結束。
+            PeekMessage(out _, IntPtr.Zero, 0, 0, 0);
+            LowLevelKeyboardProc callback = HookCallback;
+            _hookId = SetWindowsHookEx(WH_KEYBOARD_LL, callback, GetModuleHandle(null), 0);
+            InstallError = _hookId == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
+            installed.SetResult(_hookId != IntPtr.Zero);
+            if (_hookId == IntPtr.Zero)
+                return;
+
+            try
+            {
+                // Windows 透過訊息佇列將低階鍵盤事件交給安裝掛鉤的執行緒。
+                while (GetMessage(out _, IntPtr.Zero, 0, 0) > 0) { }
+            }
+            finally
             {
                 UnhookWindowsHookEx(_hookId);
                 _hookId = IntPtr.Zero;
+                capturedKeys.Clear();
+                GC.KeepAlive(callback);
             }
-            capturedKeys.Clear();
         }
 
         internal void DispatchOwnInput(Action send)
         {
-            ownInputDepth++;
+            Interlocked.Increment(ref ownInputDepth);
             try { send(); }
-            finally { ownInputDepth--; }
+            finally { Interlocked.Decrement(ref ownInputDepth); }
         }
 
         #endregion
@@ -92,13 +150,13 @@ namespace MapleMacro
         }
 
         private bool ShouldDispatch(int flags) =>
-            ownInputDepth == 0 || (flags & LLKHF_INJECTED) == 0;
+            Volatile.Read(ref ownInputDepth) == 0 || (flags & LLKHF_INJECTED) == 0;
 
         private bool HandleKeyMessage(Keys key, int message)
         {
             if (message == WM_KEYDOWN || message == WM_ALTDOWN)
             {
-                if (capturedKeys.Contains(key) || capturedKeys.Contains(GenericModifier(key)))
+                if (capturedKeys.Contains(key))
                     return true;
                 if (CaptureKeyDown?.Invoke(FormatKeyValue(key)) == true)
                 {
@@ -108,43 +166,16 @@ namespace MapleMacro
             }
             else if (message == WM_KEYUP || message == WM_ALTUP)
             {
-                if (capturedKeys.Remove(key) || capturedKeys.Remove(GenericModifier(key)))
+                if (capturedKeys.Remove(key))
                     return true;
             }
             return false;
         }
 
-        internal bool CaptureFromControl(Keys key, Func<string, bool> captureBinding)
-        {
-            if (!captureBinding(FormatKeyValue(key)))
-                return false;
-
-            capturedKeys.Add(key);
-            return true;
-        }
-
         #endregion
 
         #region 按鍵名稱正規化
-        private static Keys GenericModifier(Keys key)
-        {
-            switch (key)
-            {
-                case Keys.LShiftKey:
-                case Keys.RShiftKey:
-                    return Keys.ShiftKey;
-                case Keys.LControlKey:
-                case Keys.RControlKey:
-                    return Keys.ControlKey;
-                case Keys.LMenu:
-                case Keys.RMenu:
-                    return Keys.Menu;
-                default:
-                    return key;
-            }
-        }
-
-        private static string FormatKeyValue(Keys key)
+        internal static string FormatKeyValue(Keys key)
         {
             switch (key)
             {

@@ -71,6 +71,7 @@ namespace MapleMacro
             {
                 scriptEditor = new frmScriptEditor(this);
                 scriptEditor.InitializeScriptSession();
+                UpdateGlobalHotKeys();
                 globalHotKeysAvailable = kbHook.Start();
                 if (!globalHotKeysAvailable)
                 {
@@ -112,7 +113,7 @@ namespace MapleMacro
         #endregion
 
         #region 啟動、停止腳本
-        private bool scriptControlsLocked;
+        private volatile bool scriptControlsLocked;
         private frmScriptRunStatus runStatus;
         internal bool IsExecutionLocked => installingUpdate || IsScriptActive;
         private bool IsScriptActive => scriptControlsLocked || scriptEditor?.IsScriptRun == true;
@@ -279,6 +280,7 @@ namespace MapleMacro
             txtStart.Text = bindings[0];
             txtStop.Text = bindings[1];
             scriptEditor.CoordinateHotKey = bindings[2];
+            UpdateGlobalHotKeys();
         }
 
         internal bool IsExecutionHotKey(string key) =>
@@ -297,13 +299,31 @@ namespace MapleMacro
             string.Equals(key, "RShift", StringComparison.OrdinalIgnoreCase);
 
         private TextBox capturingKeyField;
+        private sealed record HotKeyBindings(string Start, string Stop, string Coordinates);
+        private sealed record HotKeyCapture(IntPtr Window, TextBox Field);
+        private volatile HotKeyBindings globalHotKeys;
+        private HotKeyCapture hotKeyCapture;
+
+        internal void UpdateGlobalHotKeys() =>
+            globalHotKeys = new HotKeyBindings(txtStart.Text, txtStop.Text, scriptEditor.CoordinateHotKey);
+
+        internal void BeginHotKeyCapture(Form window, TextBox field) =>
+            Volatile.Write(ref hotKeyCapture, new HotKeyCapture(window.Handle, field));
+
+        internal void EndHotKeyCapture(TextBox field)
+        {
+            var capture = Volatile.Read(ref hotKeyCapture);
+            if (capture?.Field == field)
+                Interlocked.CompareExchange(ref hotKeyCapture, null, capture);
+        }
 
         private void txtControl_Enter(object sender, EventArgs e)
         {
             capturingKeyField = (TextBox)sender;
+            BeginHotKeyCapture(this, capturingKeyField);
         }
 
-        internal bool CaptureFocusedKey(Keys key) => kbHook.CaptureFromControl(key, CaptureBindingKey);
+        internal bool CaptureFocusedKey(Keys key) => CaptureBindingKey(KeyboardHook.FormatKeyValue(key));
 
         internal void DispatchKeyboardInput(Action send) => kbHook.DispatchOwnInput(send);
 
@@ -325,56 +345,58 @@ namespace MapleMacro
 
         private void txtControl_Leave(object sender, EventArgs e)
         {
+            EndHotKeyCapture((TextBox)sender);
             if (ReferenceEquals(capturingKeyField, sender))
                 capturingKeyField = null;
         }
 
         private bool HandleGlobalKeyDown(string key)
         {
-            if (scriptEditor == null)
+            var bindings = globalHotKeys;
+            if (bindings == null || installingUpdate)
                 return false;
 
+            // 掛鉤執行緒讀取熱鍵設定，並將介面操作交回 UI 執行緒。
             // 執行期間只接受停止熱鍵。
-            if (IsExecutionLocked)
-            {
-                if (!SameKey(key, txtStop.Text))
-                    return false;
-
-                BeginInvoke(new Action(ScriptStop));
-                return true;
-            }
+            if (scriptControlsLocked)
+                return SameKey(key, bindings.Stop) && QueueHotKeyAction(ScriptStop);
 
             if (scriptEditor.IsSelectingWindow)
-            {
-                if (!SameKey(key, "Esc"))
-                    return false;
+                return SameKey(key, "Esc") && QueueHotKeyAction(scriptEditor.StopWindowSelection);
 
-                BeginInvoke(new Action(scriptEditor.StopWindowSelection));
-                return true;
+            var capture = Volatile.Read(ref hotKeyCapture);
+            if (capture != null && capture.Window == GetForegroundWindow() &&
+                ReferenceEquals(Interlocked.CompareExchange(ref hotKeyCapture, null, capture), capture))
+            {
+                return QueueHotKeyAction(() =>
+                {
+                    if (capture.Field.Focused)
+                        CaptureBindingKey(key);
+                });
             }
 
-            if (IsBindingWindowForeground() && CaptureBindingKey(key))
-                return true;
-            if (!Enabled)
+            if (SameKey(key, bindings.Start))
+                return QueueHotKeyAction(ScriptStart);
+            if (SameKey(key, bindings.Stop))
+                return QueueHotKeyAction(ScriptStop);
+            if (!SameKey(key, bindings.Coordinates))
                 return false;
-            if (SameKey(key, txtStart.Text))
-            {
-                BeginInvoke(new Action(ScriptStart));
-                return true;
-            }
 
-            return scriptEditor.HandleCoordinateHotKey(key);
+            Point position = MouseInput.CurrentPosition();
+            return QueueHotKeyAction(() => scriptEditor.CaptureCoordinates(position));
         }
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
 
-        private bool IsBindingWindowForeground()
+        private bool QueueHotKeyAction(Action action)
         {
-            IntPtr foreground = GetForegroundWindow();
-            return foreground != IntPtr.Zero &&
-                   ((IsHandleCreated && foreground == Handle) ||
-                    (scriptEditor?.IsHandleCreated == true && foreground == scriptEditor.Handle));
+            BeginInvoke(new Action(() =>
+            {
+                if (!appLifetime.IsCancellationRequested && Enabled)
+                    action();
+            }));
+            return true;
         }
 
         private bool CaptureBindingKey(string key)
@@ -390,7 +412,10 @@ namespace MapleMacro
             bool duplicate = SameKey(key, other) || SameKey(key, scriptEditor?.CoordinateHotKey);
             bool allowed = IsAllowedHotKey(key);
             if (allowed && !duplicate)
+            {
                 field.Text = key;
+                UpdateGlobalHotKeys();
+            }
             startButton.Focus();
             if (!allowed || duplicate)
                 ShowRejectedHotKey(allowed);
@@ -546,16 +571,8 @@ namespace MapleMacro
         private const string PendingNotesVersion = "PendingNotesVersion";
         private const string PendingNotesText = "PendingNotesText";
         private readonly CancellationTokenSource appLifetime = new CancellationTokenSource();
-        private DateTime lastUpdateCheck;
         private bool checkingUpdate;
-        private bool installingUpdate;
-        private bool skipAutomaticUpdates;
-
-        private async void tmrCheckUpdate_Tick(object sender, EventArgs e)
-        {
-            if (update.IsInstalled && !skipAutomaticUpdates && (DateTime.Now - lastUpdateCheck).TotalMinutes >= 60)
-                await CheckUpdateAsync(false);
-        }
+        private volatile bool installingUpdate;
 
         private async Task CheckUpdateAsync(bool manual)
         {
@@ -570,7 +587,6 @@ namespace MapleMacro
             }
 
             checkingUpdate = true;
-            lastUpdateCheck = DateTime.Now;
             menuCheckUpdate.Enabled = false;
             if (manual)
                 menuCheckUpdate.Text = "檢查更新中…";
@@ -593,10 +609,7 @@ namespace MapleMacro
                     summary += "\r\n\r\n更新內容\r\n" + release.NotesMarkdown;
                 if (AppPrompt.Show(this, summary, "有新版本可更新", MessageBoxButtons.YesNo,
                     MessageBoxIcon.Information) != DialogResult.Yes)
-                {
-                    skipAutomaticUpdates = true;
                     return;
-                }
 
                 if (!ConfirmScriptSaved("安裝更新"))
                     return;

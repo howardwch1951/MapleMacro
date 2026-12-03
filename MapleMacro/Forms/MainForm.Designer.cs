@@ -71,7 +71,6 @@ namespace MapleMacro
             this.flowLayoutPanel1 = new System.Windows.Forms.FlowLayoutPanel();
             this.labVersion = new System.Windows.Forms.Label();
             this.label21 = new System.Windows.Forms.Label();
-            this.tmrCheckUpdate = new System.Windows.Forms.Timer(this.components);
             this.panelTitleBar.SuspendLayout();
             this.tbStatusBar.SuspendLayout();
             this.flowLayoutPanel1.SuspendLayout();
@@ -694,13 +693,6 @@ namespace MapleMacro
             this.label21.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
             this.label21.ForeColor = System.Drawing.Color.FromArgb(27, 43, 63);
             //
-            // tmrCheckUpdate
-            //
-            this.tmrCheckUpdate.Enabled = true;
-            this.tmrCheckUpdate.Interval = 1000;
-            this.tmrCheckUpdate.Tick += new System.EventHandler(this.tmrCheckUpdate_Tick);
-            //
-            //
             // startButton
             //
             this.startButton.Name = "startButton";
@@ -1095,7 +1087,6 @@ namespace MapleMacro
         private System.Windows.Forms.Label label21;
         private System.Windows.Forms.Label labVersion;
         private System.Windows.Forms.FlowLayoutPanel flowLayoutPanel1;
-        private System.Windows.Forms.Timer tmrCheckUpdate;
         private System.Windows.Forms.Label labNextCommandLabel;
         private System.Windows.Forms.Label labNextCommand;
         private System.Windows.Forms.Button startButton;

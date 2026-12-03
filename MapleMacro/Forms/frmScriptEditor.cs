@@ -241,7 +241,7 @@ namespace MapleMacro
             GetWindowThreadProcessId(targetWindow, out uint processId) != 0 && processId == targetProcessId;
 
         private readonly System.Windows.Forms.Timer targetAvailabilityTimer;
-        private bool selectingWindow;
+        private volatile bool selectingWindow;
         internal bool IsSelectingWindow => selectingWindow;
         private IntPtr selectedWindow;
         private FormWindowState previousMainState;
@@ -932,6 +932,7 @@ namespace MapleMacro
         private void txtControl_Enter(object sender, EventArgs e)
         {
             capturingKeyField = (TextBox)sender;
+            mainForm.BeginHotKeyCapture(this, capturingKeyField);
         }
 
         private void txtControl_PreviewKeyDown(object sender, PreviewKeyDownEventArgs e)
@@ -952,6 +953,7 @@ namespace MapleMacro
 
         private void txtControl_Leave(object sender, EventArgs e)
         {
+            mainForm.EndHotKeyCapture((TextBox)sender);
             if (ReferenceEquals(capturingKeyField, sender))
                 capturingKeyField = null;
         }
@@ -966,7 +968,10 @@ namespace MapleMacro
                 bool duplicate = mainForm.IsExecutionHotKey(key);
                 bool allowed = MainForm.IsAllowedHotKey(key);
                 if (allowed && !duplicate)
+                {
                     txtSetPoint.Text = key;
+                    mainForm.UpdateGlobalHotKeys();
+                }
                 cmbMouseType.Focus();
                 if (!allowed || duplicate)
                     mainForm.ShowRejectedHotKey(allowed);
@@ -978,18 +983,10 @@ namespace MapleMacro
             return true;
         }
 
-        internal bool HandleCoordinateHotKey(string key)
+        internal void CaptureCoordinates(Point position)
         {
-            if (!MainForm.SameKey(key, txtSetPoint.Text) || mainForm.IsExecutionLocked || selectingWindow || !mainForm.IsHandleCreated)
-                return false;
-
-            Point position = MouseInput.CurrentPosition();
-            mainForm.BeginInvoke(new Action(() =>
-            {
-                if (!mainForm.IsExecutionLocked && !selectingWindow && !IsDisposed)
-                    SetPoint(position);
-            }));
-            return true;
+            if (!mainForm.IsExecutionLocked && !selectingWindow && !IsDisposed)
+                SetPoint(position);
         }
 
         #endregion
