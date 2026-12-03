@@ -364,3 +364,6 @@ FodyWeavers.xsd
 
 # 排除API TOKEN JSON檔
 **/API.json
+
+# Local publish output and Velopack packages
+/artifacts/

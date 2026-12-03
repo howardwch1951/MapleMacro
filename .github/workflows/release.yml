@@ -1,0 +1,98 @@
+name: Release MapleMacro
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: maplemacro-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      VELOPACK_VERSION: '1.2.161'
+      PUBLISH_DIR: artifacts/publish
+      RELEASE_DIR: artifacts/releases
+      REPO_URL: https://github.com/${{ github.repository }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+
+      - name: Read version from Git tag
+        id: version
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if ($env:REF_TYPE -ne 'tag' -or $env:RELEASE_TAG -cnotmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
+            throw 'Run this workflow on a version tag such as v2.0.0.'
+          }
+          "version=$($env:RELEASE_TAG.Substring(1))" >> $env:GITHUB_OUTPUT
+
+      - name: Publish Windows x64
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          dotnet publish MapleMacro/MapleMacro.csproj -c Release -r win-x64 --self-contained true -p:Version=$env:VERSION -o $env:PUBLISH_DIR
+
+      - name: Install Velopack CLI
+        run: dotnet tool install -g vpk --version $env:VELOPACK_VERSION
+
+      - name: Download previous Velopack release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $tags = gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | select(any(.assets[]; .name == "releases.win.json")) | .tag_name'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect GitHub releases.' }
+          $previous = @($tags | Where-Object { $_ -and $_ -ne $env:RELEASE_TAG })
+          if ($previous.Count -eq 0) {
+            Write-Host 'No previous Velopack package. Creating a full first release.'
+          } else {
+            vpk download github --repoUrl $env:REPO_URL --token $env:GH_TOKEN --channel win --outputDir $env:RELEASE_DIR
+          }
+
+      - name: Pack installers and updates
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $packArgs = @('pack', '--packId', 'MapleMacro', '--packVersion', $env:VERSION,
+            '--packDir', $env:PUBLISH_DIR, '--mainExe', 'MapleMacro.exe',
+            '--icon', 'MapleMacro/Icon.ico', '--runtime', 'win-x64', '--channel', 'win',
+            '--outputDir', $env:RELEASE_DIR)
+          $tagType = git cat-file -t "refs/tags/$env:RELEASE_TAG"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read the release tag.' }
+          if ($tagType -eq 'tag') {
+            $notesPath = Join-Path $env:RUNNER_TEMP 'maplemacro-release-notes.md'
+            git for-each-ref '--format=%(contents)' "refs/tags/$env:RELEASE_TAG" | Set-Content -Encoding utf8 $notesPath
+            $packArgs += @('--releaseNotes', $notesPath)
+          }
+          vpk @packArgs
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          vpk upload github --repoUrl $env:REPO_URL --token $env:GH_TOKEN --publish --releaseName "MapleMacro v$env:VERSION" --tag $env:RELEASE_TAG --channel win --outputDir $env:RELEASE_DIR

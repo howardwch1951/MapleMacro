@@ -1,2 +1,46 @@
-# 新楓之谷小工具
-為了台版新楓之谷設計的小工具，但本人很懶惰，所以目前只有鍵盤、滑鼠腳本的功能而已。
+﻿# MapleMacro
+
+MapleMacro 是以 MapleStoryTools 為基底重構的 Windows 鍵盤與滑鼠腳本工具。主視窗管理執行模式、熱鍵與即時狀態。腳本編輯器管理指令、座標與備註。
+
+## 建置與啟動
+
+在 Windows 安裝 .NET 8 SDK，或使用支援 .NET 8 的 Visual Studio 2022 與「.NET 桌面開發」工作負載。開啟 `MapleMacro.sln`，或執行：
+
+```powershell
+dotnet build -c Release
+dotnet publish MapleMacro/MapleMacro.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish
+```
+
+從 Visual Studio 或發佈資料夾直接啟動時，可以使用其他功能。自動更新需透過 Velopack 安裝版或完整解壓縮的 Velopack 可攜版啟動。程式預設以目前使用者權限執行。若需要對以系統管理員身分執行的視窗送出輸入，請手動以相同權限啟動 MapleMacro。
+
+舊版 JSON 腳本載入時會自動轉換，可另存為新版格式。安裝版的設定與預設腳本資料夾在 `%AppData%\MapleMacro`，可攜版在解壓縮根目錄的 `Data`，開發時則在執行檔旁。從舊版搬移時，可在第一次啟動前將原本的 `MapleMacro.ini`（或舊版 `Config.json`）與 `ScriptsCommand` 複製至新位置。
+
+## 熱鍵與滑鼠座標
+
+全域快捷鍵排除 Esc、PrtSc、ScrLk、Pause 和 Num Lock。開始、停止與設定座標的預設值依序為 F7、F8、F9。各熱鍵必須使用不同的按鍵。腳本內的鍵盤指令可照常使用字母、數字及其他按鍵。
+
+按下「設定座標」熱鍵時，腳本編輯器會擷取當下的滑鼠座標並填入 X、Y。按「加入」即可用該座標建立滑鼠指令。按「鎖定」後，點選目標視窗或按 Esc 取消。
+
+## 專案與表單
+
+- `MapleMacro/Forms` 放主視窗、腳本編輯器與其他表單。同一張表單的程式、Designer 和資源檔放在一起。
+- `Scripts` 放腳本格式、讀寫與排程。 `Input` 放鍵鼠掛鉤與輸入，`Windows` 放視窗吸附與圓角。
+- `Settings` 放 INI 設定，`Storage` 放通用檔案讀寫，`Updates` 放發行來源與更新檢查。
+
+## 發行新版
+
+更新來源為 `howardwch1951/MapleStoryTools` 的 GitHub Releases，`packId` 固定為 `MapleMacro`。程式顯示目前與最新版本，使用者確認並處理未儲存的腳本後，Velopack 會下載、安裝並重新啟動。
+
+將本方案與 `.github/workflows/release.yml` 放在 GitHub 倉庫根目錄並提交後，選擇尚未使用、且大於上一版的版本號：
+
+```powershell
+git tag -a v2.0.0 -m "MapleMacro 2.0.0"
+git push origin v2.0.0
+```
+
+手動執行可用 `gh workflow run release.yml --ref v2.0.0`，工作流程須已存在於預設分支。首次沒有 Velopack 發行時會產生完整包，後續有前一版可下載時才會產生差異更新。註解標籤的內容會用作應用程式內的更新日誌。
+
+首度安裝請從 GitHub Releases 下載 `MapleMacro-win-Setup.exe`。若偏好可攜版，下載 `MapleMacro-win-Portable.zip` 並完整解壓縮，再執行根目錄的 `MapleMacro.exe`。
+
+
+
