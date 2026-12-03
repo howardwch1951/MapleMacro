@@ -8,7 +8,7 @@ namespace MapleMacro
 {
     internal sealed class UpdateService
     {
-        internal const string RepositoryUrl = "https://github.com/howardwch1951/MapleStoryTools";
+        internal const string RepositoryUrl = "https://github.com/howardwch1951/MapleMacro";
         internal static UpdateService Instance { get; } = new UpdateService();
 
         private readonly UpdateManager manager = new UpdateManager(new GithubSource(RepositoryUrl, null, false));

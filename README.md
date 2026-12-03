@@ -29,7 +29,7 @@ dotnet publish MapleMacro/MapleMacro.csproj -c Release -r win-x64 --self-contain
 
 ## 發行新版
 
-更新來源為 `howardwch1951/MapleStoryTools` 的 GitHub Releases，`packId` 固定為 `MapleMacro`。程式顯示目前與最新版本，使用者確認並處理未儲存的腳本後，Velopack 會下載、安裝並重新啟動。
+更新來源為 `howardwch1951/MapleMacro` 的 GitHub Releases，`packId` 固定為 `MapleMacro`。程式顯示目前與最新版本，使用者確認並處理未儲存的腳本後，Velopack 會下載、安裝並重新啟動。
 
 將本方案與 `.github/workflows/release.yml` 放在 GitHub 倉庫根目錄並提交後，選擇尚未使用、且大於上一版的版本號：
 
