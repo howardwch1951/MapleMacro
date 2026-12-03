@@ -69,23 +69,33 @@ jobs:
             vpk download github --repoUrl $env:REPO_URL --token $env:GH_TOKEN --channel win --outputDir $env:RELEASE_DIR
           }
 
+      - name: Generate Release Notes
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+          $PSNativeCommandUseErrorActionPreference = $false
+          $tagRef = "refs/tags/$env:RELEASE_TAG"
+          $previousTag = git describe --tags --abbrev=0 "${tagRef}^" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $notes = @(git log --no-merges --encoding=UTF-8 '--format=- %s' "refs/tags/${previousTag}..${tagRef}")
+          } else {
+            $notes = @(git log -n 20 --no-merges --encoding=UTF-8 '--format=- %s' $tagRef)
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Could not generate release notes from Git history.' }
+          if ($notes.Count -eq 0) { $notes = @('本版本沒有其他更新項目。') }
+          $notes | Set-Content -LiteralPath notes.md -Encoding utf8
+
       - name: Pack installers and updates
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           $packArgs = @('pack', '--packId', 'MapleMacro', '--packVersion', $env:VERSION,
             '--packDir', $env:PUBLISH_DIR, '--mainExe', 'MapleMacro.exe',
             '--icon', 'MapleMacro/Icon.ico', '--runtime', 'win-x64', '--channel', 'win',
-            '--outputDir', $env:RELEASE_DIR)
-          $tagType = git cat-file -t "refs/tags/$env:RELEASE_TAG"
-          if ($LASTEXITCODE -ne 0) { throw 'Could not read the release tag.' }
-          if ($tagType -eq 'tag') {
-            $notesPath = Join-Path $env:RUNNER_TEMP 'maplemacro-release-notes.md'
-            git for-each-ref '--format=%(contents)' "refs/tags/$env:RELEASE_TAG" | Set-Content -Encoding utf8 $notesPath
-            $packArgs += @('--releaseNotes', $notesPath)
-          }
+            '--outputDir', $env:RELEASE_DIR, '--releaseNotes', 'notes.md')
           vpk @packArgs
 
       - name: Publish GitHub Release
@@ -96,3 +106,11 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           vpk upload github --repoUrl $env:REPO_URL --token $env:GH_TOKEN --publish --releaseName "MapleMacro v$env:VERSION" --tag $env:RELEASE_TAG --channel win --outputDir $env:RELEASE_DIR
+
+      - name: Update GitHub Release Notes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release edit "$env:RELEASE_TAG" --notes-file notes.md
