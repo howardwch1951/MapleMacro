@@ -158,7 +158,50 @@ namespace MapleMacro
         #endregion
 
         #region 視窗位置與開啟狀態
-        internal static void TrackWindow(Form window)
+        internal static DockedEdge ReadFollowerEdge(Form window, DockedEdge fallback)
+        {
+            const DockedEdge horizontal = DockedEdge.Left | DockedEdge.Right;
+            const DockedEdge vertical = DockedEdge.Top | DockedEdge.Bottom;
+            string section = "Window." + window.Name;
+            return Enum.TryParse(Read(section, "DockedEdge", ""), out DockedEdge edge) &&
+                (edge & ~(horizontal | vertical)) == 0 &&
+                (edge & horizontal) != horizontal && (edge & vertical) != vertical
+                ? edge
+                : fallback;
+        }
+
+        internal static bool TryReadDetachedLocation(Form window, out Point location) =>
+            TryReadFollowerPosition(window, "Detached", out location);
+
+        internal static bool TryReadDockedOffset(Form window, out Point offset) =>
+            TryReadFollowerPosition(window, "DockedOffset", out offset);
+
+        private static bool TryReadFollowerPosition(Form window, string keyPrefix, out Point position)
+        {
+            string section = "Window." + window.Name;
+            position = Point.Empty;
+            if (!int.TryParse(Read(section, keyPrefix + "X", ""), out int x) ||
+                !int.TryParse(Read(section, keyPrefix + "Y", ""), out int y))
+                return false;
+
+            position = new Point(x, y);
+            return true;
+        }
+
+        internal static void SaveFollowerPlacement(Form window, DockedEdge edge, Point dockedOffset)
+        {
+            if (frozen || WindowTrackingPaused)
+                return;
+
+            string section = "Window." + window.Name;
+            Set(section, "DockedEdge", edge.ToString());
+            string keyPrefix = edge == DockedEdge.None ? "Detached" : "DockedOffset";
+            Point position = edge == DockedEdge.None ? window.Location : dockedOffset;
+            Set(section, keyPrefix + "X", position.X.ToString());
+            Set(section, keyPrefix + "Y", position.Y.ToString());
+        }
+
+        internal static void TrackWindow(Form window, bool trackBounds = true)
         {
             bool ready = false;
             void SaveState()
@@ -166,19 +209,23 @@ namespace MapleMacro
                 if (!ready || frozen || WindowTrackingPaused || window.IsDisposed || !window.IsHandleCreated)
                     return;
                 string section = "Window." + window.Name;
-                var bounds = window.WindowState == FormWindowState.Normal ? window.Bounds : window.RestoreBounds;
-                Set(section, "X", bounds.X.ToString());
-                Set(section, "Y", bounds.Y.ToString());
-                Set(section, "Width", bounds.Width.ToString());
-                Set(section, "Height", bounds.Height.ToString());
-                Set(section, "State", window.WindowState.ToString());
+                if (trackBounds)
+                {
+                    var bounds = window.WindowState == FormWindowState.Normal ? window.Bounds : window.RestoreBounds;
+                    Set(section, "X", bounds.X.ToString());
+                    Set(section, "Y", bounds.Y.ToString());
+                    Set(section, "Width", bounds.Width.ToString());
+                    Set(section, "Height", bounds.Height.ToString());
+                    Set(section, "State", window.WindowState.ToString());
+                }
                 if (window.Owner == null || (window.Owner.Visible && window.Owner.WindowState != FormWindowState.Minimized))
                     Set(section, "Open", window.Visible.ToString());
             }
 
             void BeginTracking()
             {
-                RestoreWindow(window);
+                if (trackBounds)
+                    RestoreWindow(window);
                 ready = true;
                 SaveState();
             }
@@ -188,8 +235,11 @@ namespace MapleMacro
             else
                 window.Load += (sender, args) => BeginTracking();
             window.Shown += (sender, args) => SaveState();
-            window.LocationChanged += (sender, args) => SaveState();
-            window.SizeChanged += (sender, args) => SaveState();
+            if (trackBounds)
+            {
+                window.LocationChanged += (sender, args) => SaveState();
+                window.SizeChanged += (sender, args) => SaveState();
+            }
             window.VisibleChanged += (sender, args) => SaveState();
             window.FormClosed += (sender, args) =>
             {

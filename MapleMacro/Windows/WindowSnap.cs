@@ -1,221 +1,245 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Drawing;
-using System.Linq;
-using System.Runtime.InteropServices;
-using System.Runtime.CompilerServices;
+using System;
 using System.ComponentModel;
+using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace MapleMacro
 {
     internal sealed class WindowSnap : NativeWindow
     {
-        private const int SnapDistance = 20;
-        internal const int SnapGap = 8;
-        private const int EnterSizeMove = 0x0231;
+        private const int SystemCommand = 0x0112;
+        private const int MoveFromCaption = 0xF012;
         private const int Moving = 0x0216;
+        private const int EnterSizeMove = 0x0231;
         private const int ExitSizeMove = 0x0232;
-        private readonly List<Form> followers = new List<Form>();
-        private Point previousLocation;
+
+        private readonly Form window;
+        private readonly Form main;
+        private readonly bool rememberPlacement;
+        private DockedEdge dockedEdge;
+        private DockedEdge dragStartEdge;
+        private Point dockedOffset;
+        private Point dragStartLocation;
+        private Point? lastDragLocation;
         private bool dragging;
+        private bool syncingFromMain;
 
-        private static readonly ConditionalWeakTable<Form, WindowSnap> attached = new ConditionalWeakTable<Form, WindowSnap>();
-        private readonly Form form;
-        private readonly bool movesAttachedWindows;
+        internal static void Attach(Form window, params Control[] dragSurfaces) =>
+            Attach(window, null, DockedEdge.None, false, dragSurfaces);
 
-        #region 視窗掛接與訊息
-        internal static void Attach(Form form, bool movesAttachedWindows = false)
+        internal static void AttachFollower(Form window, Form main, DockedEdge defaultEdge,
+            bool rememberPlacement, params Control[] dragSurfaces) =>
+            Attach(window, main, defaultEdge, rememberPlacement, dragSurfaces);
+
+        private static void Attach(Form window, Form main, DockedEdge defaultEdge,
+            bool rememberPlacement, Control[] dragSurfaces)
         {
             if (LicenseManager.UsageMode == LicenseUsageMode.Designtime)
                 return;
 
-            attached.GetValue(form, window =>
+            WindowCorners.Attach(window);
+            _ = new WindowSnap(window, main, defaultEdge, rememberPlacement, dragSurfaces);
+        }
+
+        private WindowSnap(Form window, Form main, DockedEdge defaultEdge, bool rememberPlacement, Control[] dragSurfaces)
+        {
+            this.window = window;
+            this.main = main;
+            this.rememberPlacement = rememberPlacement;
+            dockedEdge = defaultEdge;
+
+            window.HandleCreated += (sender, args) => AssignHandle(window.Handle);
+            window.HandleDestroyed += (sender, args) =>
             {
-                IniSettings.TrackWindow(window);
-                WindowCorners.Attach(window);
-                return new WindowSnap(window, movesAttachedWindows);
-            });
+                dragging = false;
+                ReleaseHandle();
+            };
+            if (window.IsHandleCreated)
+                AssignHandle(window.Handle);
+            foreach (Control surface in dragSurfaces)
+                surface.MouseDown += DragCaption;
+
+            if (main == null)
+                return;
+
+            if (rememberPlacement)
+                RestorePlacement(defaultEdge);
+            PlaceBeforeFirstShow();
+            main.LocationChanged += OnLayoutChanged;
+            main.SizeChanged += OnSizeChanged;
+            window.SizeChanged += OnSizeChanged;
+            window.VisibleChanged += OnLayoutChanged;
+            window.Disposed += (sender, args) =>
+            {
+                main.LocationChanged -= OnLayoutChanged;
+                main.SizeChanged -= OnSizeChanged;
+            };
         }
 
-        private WindowSnap(Form form, bool movesAttachedWindows)
+        private void DragCaption(object sender, MouseEventArgs e)
         {
-            this.form = form;
-            this.movesAttachedWindows = movesAttachedWindows;
-            form.HandleCreated += OnHandleCreated;
-            form.HandleDestroyed += OnHandleDestroyed;
-            form.LocationChanged += OnLocationChanged;
-            if (form.IsHandleCreated)
-                AssignHandle(form.Handle);
+            if (e.Button != MouseButtons.Left)
+                return;
+
+            ReleaseCapture();
+            SendMessage(window.Handle, SystemCommand, new IntPtr(MoveFromCaption), IntPtr.Zero);
         }
 
-        private void OnHandleCreated(object sender, EventArgs e) => AssignHandle(form.Handle);
-
-        private void OnHandleDestroyed(object sender, EventArgs e)
-        {
-            EndWindowDrag();
-            ReleaseHandle();
-        }
-
+        #region 原生拖曳訊息
         protected override void WndProc(ref Message message)
         {
-            switch (message.Msg)
+            if (message.Msg == Moving && !syncingFromMain)
             {
-                case EnterSizeMove:
-                    EndWindowDrag();
-                    break;
-                case Moving:
-                    if (!dragging)
-                        BeginWindowDrag();
-                    var rectangle = (NativeRectangle)Marshal.PtrToStructure(message.LParam, typeof(NativeRectangle));
-                    var proposed = Rectangle.FromLTRB(rectangle.Left, rectangle.Top, rectangle.Right, rectangle.Bottom);
-                    var snapped = SnapBounds(proposed, Neighbors().Where(window => !followers.Contains(window)).Select(window => window.Bounds));
-                    var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-                    snapped = KeepDragInWorkingArea(snapped, area);
-                    rectangle = new NativeRectangle { Left = snapped.Left, Top = snapped.Top, Right = snapped.Right, Bottom = snapped.Bottom };
-                    Marshal.StructureToPtr(rectangle, message.LParam, false);
-                    message.Result = new IntPtr(1);
-                    return;
-                case ExitSizeMove:
-                    EndWindowDrag();
-                    break;
+                var proposed = Marshal.PtrToStructure<NativeRectangle>(message.LParam);
+                var bounds = Rectangle.FromLTRB(proposed.Left, proposed.Top, proposed.Right, proposed.Bottom);
+                bounds = main == null
+                    ? WindowLayout.ClampPosition(bounds, Screen.FromPoint(Cursor.Position).WorkingArea)
+                    : ApplySnapToDrag(bounds);
+                Marshal.StructureToPtr(new NativeRectangle
+                {
+                    Left = bounds.Left, Top = bounds.Top, Right = bounds.Right, Bottom = bounds.Bottom
+                }, message.LParam, false);
+                message.Result = new IntPtr(1);
+                return;
             }
+
+            if (main != null && message.Msg == EnterSizeMove)
+                BeginDrag();
+
             base.WndProc(ref message);
+
+            if (main != null && message.Msg == ExitSizeMove && dragging)
+                FinishDrag();
         }
 
-        #endregion
-
-        #region 拖曳群組
-        private IEnumerable<Form> Neighbors() =>
-            Application.OpenForms.Cast<Form>().Where(window =>
-                window != form && attached.TryGetValue(window, out _) && window.Visible &&
-                window.WindowState == FormWindowState.Normal && !window.IsDisposed);
-
-        private void EndWindowDrag()
-        {
-            dragging = false;
-            followers.Clear();
-        }
-
-        private void BeginWindowDrag()
+        private void BeginDrag()
         {
             dragging = true;
-            previousLocation = form.Location;
-            followers.Clear();
-            if (!movesAttachedWindows)
-                return;
-
-            // 從主視窗開始找出所有相連的視窗，包括間接吸附的視窗。
-            var remaining = Neighbors().ToList();
-            var connected = new List<Form> { form };
-            for (int index = 0; index < connected.Count; index++)
-            {
-                var adjacent = remaining.Where(window => Touches(connected[index].Bounds, window.Bounds)).ToArray();
-                foreach (var window in adjacent)
-                {
-                    remaining.Remove(window);
-                    connected.Add(window);
-                    followers.Add(window);
-                }
-            }
+            dragStartLocation = window.Location;
+            lastDragLocation = null;
+            dragStartEdge = dockedEdge;
         }
 
-        private void OnLocationChanged(object sender, EventArgs e)
+        private Rectangle ApplySnapToDrag(Rectangle bounds)
         {
-            if (!dragging || !movesAttachedWindows)
-                return;
+            if (!dragging)
+                BeginDrag();
+            if (main.IsDisposed || !main.Visible || main.WindowState != FormWindowState.Normal)
+                dockedEdge = DockedEdge.None;
+            else
+                dockedEdge = WindowLayout.SnapToMain(main.Bounds, ref bounds, dockedEdge);
 
-            int dx = form.Left - previousLocation.X;
-            int dy = form.Top - previousLocation.Y;
-            previousLocation = form.Location;
-            foreach (var window in followers.ToArray())
-            {
-                if (!window.IsDisposed && window.Visible && window.WindowState == FormWindowState.Normal)
-                {
-                    Rectangle next = window.Bounds;
-                    next.Offset(dx, dy);
-                    window.Location = WindowLayout.ClampPosition(next, Screen.FromRectangle(next).WorkingArea).Location;
-                }
-            }
+            lastDragLocation = bounds.Location;
+            return bounds;
         }
 
-        private Rectangle KeepDragInWorkingArea(Rectangle proposed, Rectangle area)
+        private void FinishDrag()
         {
-            Rectangle group = proposed;
-            foreach (var window in followers)
-            {
-                if (window.IsDisposed || !window.Visible || window.WindowState != FormWindowState.Normal)
-                    continue;
+            dragging = false;
+            // 按 Esc 取消拖曳時，Windows 會把視窗移回開始的位置。
+            if (window.Location == dragStartLocation && lastDragLocation != window.Location)
+                dockedEdge = dragStartEdge;
 
-                Rectangle shifted = window.Bounds;
-                shifted.Offset(proposed.Left - previousLocation.X, proposed.Top - previousLocation.Y);
-                group = Rectangle.Union(group, shifted);
-            }
-
-            if (group.Width > area.Width || group.Height > area.Height)
-                return WindowLayout.ClampPosition(proposed, area);
-
-            // Move the whole group by the same delta to keep the gap at the screen edge.
-            Rectangle fitted = WindowLayout.ClampPosition(group, area);
-            proposed.Offset(fitted.Left - group.Left, fitted.Top - group.Top);
-            return proposed;
+            if (dockedEdge != DockedEdge.None)
+                dockedOffset = window.Location - (Size)main.Location;
+            SyncFromMain();
+            if (rememberPlacement)
+                IniSettings.SaveFollowerPlacement(window, dockedEdge, dockedOffset);
         }
-
         #endregion
 
-        #region 吸附位置計算
-        internal static Rectangle SnapBounds(Rectangle proposed, IEnumerable<Rectangle> neighbors)
-        {
-            int bestDistance = SnapDistance + 1;
-            Point offset = Point.Empty;
-            foreach (var neighbor in neighbors)
-            {
-                if (Overlaps(proposed.Top, proposed.Bottom, neighbor.Top, neighbor.Bottom))
-                {
-                    Consider(neighbor.Right + SnapGap - proposed.Left, true, neighbor);
-                    Consider(neighbor.Left - SnapGap - proposed.Right, true, neighbor);
-                }
-                if (Overlaps(proposed.Left, proposed.Right, neighbor.Left, neighbor.Right))
-                {
-                    Consider(neighbor.Bottom + SnapGap - proposed.Top, false, neighbor);
-                    Consider(neighbor.Top - SnapGap - proposed.Bottom, false, neighbor);
-                }
-            }
-            proposed.Offset(offset);
-            return proposed;
+        #region 跟隨主視窗與還原位置
+        private void OnLayoutChanged(object sender, EventArgs args) => SyncFromMain();
 
-            void Consider(int edgeOffset, bool horizontal, Rectangle neighbor)
+        private void OnSizeChanged(object sender, EventArgs args)
+        {
+            if (!CanSyncFromMain())
+                return;
+
+            // 尺寸變更只重新貼合接觸的軸，沿邊偏移不變。
+            var bounds = new Rectangle(main.Location + (Size)dockedOffset, window.Size);
+            Point location = WindowLayout.AlignContactEdges(main.Bounds, bounds, dockedEdge);
+            dockedOffset = location - (Size)main.Location;
+            SyncFromMain();
+        }
+
+        private bool CanSyncFromMain() =>
+            dockedEdge != DockedEdge.None && !syncingFromMain && !dragging &&
+            !main.IsDisposed && main.Visible && main.WindowState == FormWindowState.Normal &&
+            !window.IsDisposed && !window.Disposing && window.WindowState == FormWindowState.Normal && window.Visible;
+
+        private void SyncFromMain()
+        {
+            if (!CanSyncFromMain())
+                return;
+
+            Point location = main.Location + (Size)dockedOffset;
+            if (window.Location == location)
+                return;
+
+            syncingFromMain = true;
+            try { window.Location = location; }
+            finally { syncingFromMain = false; }
+        }
+
+        private void RestorePlacement(DockedEdge defaultEdge)
+        {
+            dockedEdge = IniSettings.ReadFollowerEdge(window, defaultEdge);
+            if (dockedEdge != DockedEdge.None)
             {
-                int distance = Math.Abs(edgeOffset);
-                if (distance >= bestDistance)
+                IniSettings.TryReadDockedOffset(window, out dockedOffset);
+                return;
+            }
+
+            if (IniSettings.TryReadDetachedLocation(window, out Point location))
+            {
+                if (HasVisibleTitleBar(location))
+                {
+                    window.Location = location;
                     return;
-
-                bestDistance = distance;
-                if (horizontal)
-                    offset = new Point(edgeOffset, AlignmentOffset(neighbor.Top - proposed.Top, neighbor.Bottom - proposed.Bottom));
-                else
-                    offset = new Point(AlignmentOffset(neighbor.Left - proposed.Left, neighbor.Right - proposed.Right), edgeOffset);
+                }
             }
+
+            dockedEdge = defaultEdge;
         }
 
-        private static int AlignmentOffset(int first, int second)
+        private void PlaceBeforeFirstShow()
         {
-            int closest = Math.Abs(first) <= Math.Abs(second) ? first : second;
-            return Math.Abs(closest) <= SnapDistance ? closest : 0;
+            if (dockedEdge == DockedEdge.None)
+                return;
+
+            Rectangle mainBounds = main.WindowState == FormWindowState.Normal ? main.Bounds : main.RestoreBounds;
+            Rectangle bounds = new Rectangle(mainBounds.Location + (Size)dockedOffset, window.Size);
+            Point location = WindowLayout.AlignContactEdges(mainBounds, bounds, dockedEdge);
+            // 初次開啟時保留可拖曳的標題列，避免整個附屬視窗出現在桌面外。
+            if (!HasVisibleTitleBar(location))
+            {
+                dockedEdge = DockedEdge.None;
+                location = WindowLayout.ClampPosition(new Rectangle(location, window.Size),
+                    Screen.FromControl(main).WorkingArea).Location;
+            }
+            window.Location = location;
+            dockedOffset = location - (Size)mainBounds.Location;
         }
 
-        private static bool Touches(Rectangle first, Rectangle second) =>
-            ((IsAttachedGap(first.Left - second.Right) || IsAttachedGap(second.Left - first.Right)) &&
-                Overlaps(first.Top, first.Bottom, second.Top, second.Bottom)) ||
-            ((IsAttachedGap(first.Top - second.Bottom) || IsAttachedGap(second.Top - first.Bottom)) &&
-                Overlaps(first.Left, first.Right, second.Left, second.Right));
-
-        private static bool IsAttachedGap(int gap) => gap == SnapGap || gap == 0;
-
-        private static bool Overlaps(int start, int end, int otherStart, int otherEnd) =>
-            start < otherEnd && otherStart < end;
-
+        private bool HasVisibleTitleBar(Point location)
+        {
+            var caption = new Rectangle(location, new Size(window.Width, 30));
+            foreach (Screen screen in Screen.AllScreens)
+            {
+                if (screen.WorkingArea.IntersectsWith(caption))
+                    return true;
+            }
+            return false;
+        }
         #endregion
+
+        [DllImport("user32.dll")]
+        private static extern bool ReleaseCapture();
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct NativeRectangle

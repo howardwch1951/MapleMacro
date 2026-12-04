@@ -55,7 +55,6 @@ namespace MapleMacro
         public DateTime WaitUntil { get; private set; }
         public DateTime NextRunTime;
         public DateTime EndTime;
-        System.Windows.Rect WindowRect;
         private AutoHotkeyEngine ahk;
         public ScriptCommand CurrentCommand = new ScriptCommand();
         public ScriptCommand NextCommand = new ScriptCommand();
@@ -70,8 +69,8 @@ namespace MapleMacro
             if (LicenseManager.UsageMode == LicenseUsageMode.Designtime)
                 return;
 
-            WindowSnap.Attach(this);
-            labCaption.MouseDown += panelTitleBar_MouseDown;
+            WindowSnap.AttachFollower(this, owner, DockedEdge.Right, rememberPlacement: true, panelTitleBar, labCaption);
+            IniSettings.TrackWindow(this, trackBounds: false);
             dgvCommand.AutoGenerateColumns = false;
             dgvCommand.DataSource = Commands;
             foreach (var button in new[] { btnMoveUp, btnMoveDown, btnRemove })
@@ -94,6 +93,9 @@ namespace MapleMacro
             {
                 if (targetWindow != IntPtr.Zero && !HasTargetWindow())
                     DetachTargetWindow();
+                else if (targetWindow != IntPtr.Zero &&
+                    chbLockPoint.Enabled != (chbLockWindow.Checked && IsTargetVisible(targetWindow)))
+                    RefreshWindowOptions();
             };
         }
 
@@ -101,7 +103,6 @@ namespace MapleMacro
         {
             try
             {
-                SetInitialLocation();
                 RefreshWindowOptions();
 
             }
@@ -139,24 +140,12 @@ namespace MapleMacro
             }
         }
 
-        private void SetInitialLocation()
-        {
-            Rectangle area = Screen.FromControl(mainForm).WorkingArea;
-            int right = mainForm.Right + WindowSnap.SnapGap;
-            int left = mainForm.Left - Width - WindowSnap.SnapGap;
-            int x = right + Width <= area.Right ? right : left >= area.Left ? left : right;
-            WindowLayout.FitToWorkingArea(this, area, new Point(x, mainForm.Top));
-        }
-
         internal void FitCommandPanel()
         {
-            Rectangle area = Screen.FromControl(this).WorkingArea;
+            Rectangle area = Screen.FromControl(mainForm).WorkingArea;
             int extraHeight = commandEditor.Height + panelAddCommand.Padding.Vertical - panelAddCommand.ClientSize.Height;
             if (extraHeight > 0 && Height < area.Height)
-            {
                 Height += Math.Min(extraHeight, area.Height - Height);
-                WindowLayout.FitToWorkingArea(this, area, Location);
-            }
         }
 
         #endregion
@@ -226,7 +215,7 @@ namespace MapleMacro
         private void SetTargetWindow(IntPtr handle, uint processId, ScriptWindowTarget identity)
         {
             if (!applyingScriptSettings && chbLockPoint.Checked &&
-                (targetIdentity != identity || (targetWindow != IntPtr.Zero && targetWindow != handle)))
+                (targetIdentity != identity || targetWindow != handle))
                 ClearCapturedCoordinates();
             targetIdentity = identity;
             targetWindow = handle;
@@ -318,7 +307,6 @@ namespace MapleMacro
                 StopWindowSelection();
                 targetIdentity = null;
                 DetachTargetWindow();
-                chbLockPoint.Checked = false;
                 chbStop.Checked = false;
             }
             RefreshWindowOptions();
@@ -336,47 +324,29 @@ namespace MapleMacro
         {
             panelLock.Enabled = chbLockWindow.Checked;
             bool available = HasTargetWindow();
-            chbLockPoint.Enabled = chbStop.Enabled = chbBringTargetForward.Enabled = chbLockWindow.Checked && available;
+            bool targetLocked = chbLockWindow.Checked && available;
+            bool canCaptureWindowCoordinates = targetLocked && IsTargetVisible(targetWindow);
+            chbStop.Enabled = chbBringTargetForward.Enabled = targetLocked;
+            chbLockPoint.Enabled = canCaptureWindowCoordinates;
+            if (!canCaptureWindowCoordinates)
+                chbLockPoint.Checked = false;
             txtWindowName.Text = !chbLockWindow.Checked || targetIdentity == null ? "" :
                 available ? targetIdentity.ProcessName : $"{targetIdentity.ProcessName}（未找到）";
         }
 
+        private bool UseWindowCoordinatesForDraft()
+        {
+            if (chbLockPoint.Checked &&
+                (!chbLockWindow.Checked || !HasTargetWindow() || !IsTargetVisible(targetWindow)))
+                RefreshWindowOptions();
+
+            return chbLockPoint.Checked;
+        }
+
         private void chbLockPoint_CheckedChanged(object sender, EventArgs e)
         {
-            if (applyingScriptSettings)
-                return;
-            ClearCapturedCoordinates();
-            var toConvert = Commands.Where(command =>
-                command.Type == "滑鼠" && command.IsLockPoint != chbLockPoint.Checked).ToArray();
-            if (toConvert.Length == 0 || !HasTargetWindow())
-                return;
-
-            try
-            {
-                ReadTargetBounds();
-                int direction = chbLockPoint.Checked ? -1 : 1;
-                var points = toConvert.Select(command =>
-                {
-                    var values = command.Command.Split(',');
-                    Point point = ConvertStringToPoint(values[0], values[1]);
-                    point.Offset(direction * (int)WindowRect.Left, direction * (int)WindowRect.Top);
-                    return point;
-                }).ToArray();
-                for (int index = 0; index < toConvert.Length; index++)
-                {
-                    var command = toConvert[index];
-                    var point = points[index];
-                    command.Command = $"{point.X},{point.Y}";
-                    command.IsLockPoint = chbLockPoint.Checked;
-                    command.Info = $"{(command.IsLockPoint ? "視窗內座標" : "座標")}({point.X}, {point.Y})";
-                }
-                ((CurrencyManager)BindingContext[Commands]).Refresh();
-            }
-            catch (Exception ex)
-            {
-                log.Error(ex);
-                AppPrompt.Show(this, ex.Message, "無法轉換座標", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
+            if (!applyingScriptSettings)
+                ClearCapturedCoordinates();
         }
 
         #endregion
@@ -389,12 +359,10 @@ namespace MapleMacro
             if (HasTargetWindow() || TryRestoreTargetWindow())
                 return true;
             bool lockRequired = chbLockWindow.Checked &&
-                (chbLockPoint.Checked || chbStop.Checked || (chbBringTargetForward.Checked && targetIdentity != null));
+                (chbStop.Checked || (chbBringTargetForward.Checked && targetIdentity != null));
             return !lockRequired &&
-                !Commands.Any(command => command.IsLockPoint && IsMouseCommand(command));
+                !Commands.Any(command => command.IsMouse && command.IsLockPoint);
         }
-
-        private static bool IsMouseCommand(ScriptCommand command) => command.Type.Contains("滑鼠");
 
         private async Task BringTargetForwardAsync(CancellationToken cancellation)
         {
@@ -564,18 +532,10 @@ namespace MapleMacro
 
         private async Task ExecuteInputAsync(ScriptCommand command, CancellationToken cancellation)
         {
-            if (IsMouseCommand(command))
+            if (command.IsMouse)
             {
-                Point point = ParseMousePoint(command.Command);
+                Point point = ResolveMouseScreenPosition(command);
                 bool rightButton = IsRightMouseButton(command.Function);
-                if (command.IsLockPoint)
-                {
-                    ReadTargetBounds();
-                    if (point.X < 0 || point.Y < 0 || point.X >= WindowRect.Width || point.Y >= WindowRect.Height)
-                        throw new InvalidOperationException($"滑鼠座標 ({point.X}, {point.Y}) 超出目前鎖定視窗的範圍。");
-                    point.Offset((int)WindowRect.Left, (int)WindowRect.Top);
-                }
-
                 await MouseInput.ClickAsync(point, rightButton, cancellation);
                 return;
             }
@@ -738,11 +698,7 @@ namespace MapleMacro
 
             try
             {
-                if (chbLockPoint.Checked && !HasTargetWindow())
-                {
-                    AppPrompt.Show(this, "請先鎖定要擷取座標的視窗。", "座標設定");
-                    return;
-                }
+                bool relative = UseWindowCoordinatesForDraft();
                 if (string.IsNullOrEmpty(cmbMouseType.Text))
                 {
                     AppPrompt.Show(this, "滑鼠模式不得為空!", "錯誤", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -753,15 +709,15 @@ namespace MapleMacro
                 }
                 else
                 {
-                    ScriptCommand sc = new ScriptCommand()
+                    var command = new ScriptCommand
                     {
                         Type = "滑鼠",
                         Function = cmbMouseType.Text,
                         Command = $"{txtPointX.Text},{txtPointY.Text}",
-                        Info = chbLockPoint.Checked ? $"視窗內座標({txtPointX.Text}, {txtPointY.Text})" : $"座標({txtPointX.Text}, {txtPointY.Text})",
-                        IsLockPoint = chbLockPoint.Checked
+                        IsLockPoint = relative
                     };
-                    AddCommand(sc);
+                    command.Info = command.DisplayInfo;
+                    AddCommand(command);
                 }
             }
             catch (Exception ex)
@@ -770,9 +726,18 @@ namespace MapleMacro
             }
         }
 
-        private static Point ConvertStringToPoint(string x, string y)
+        private Point ResolveMouseScreenPosition(ScriptCommand command)
         {
-            return new Point(Convert.ToInt32(x), Convert.ToInt32(y));
+            Point point = ParseMousePoint(command.Command);
+            if (!command.IsLockPoint)
+                return point;
+
+            Rectangle bounds = GetTargetBounds();
+            if (point.X < 0 || point.Y < 0 || point.X >= bounds.Width || point.Y >= bounds.Height)
+                throw new InvalidOperationException($"滑鼠座標 ({point.X}, {point.Y}) 超出目前鎖定視窗的範圍。");
+
+            point.Offset(bounds.Location);
+            return point;
         }
 
         private static Point ParseMousePoint(string coordinates)
@@ -801,9 +766,12 @@ namespace MapleMacro
             if (!HasTargetWindow())
                 return false;
 
-            ReadTargetBounds();
-            point.Offset(-(int)WindowRect.Left, -(int)WindowRect.Top);
-            return point.X >= 0 && point.Y >= 0 && point.X < WindowRect.Width && point.Y < WindowRect.Height;
+            Rectangle bounds = GetTargetBounds();
+            if (!bounds.Contains(cursor))
+                return false;
+
+            point.Offset(-bounds.Left, -bounds.Top);
+            return true;
         }
 
         private void UpdateCoordinateFields(Point point)
@@ -826,7 +794,7 @@ namespace MapleMacro
         {
             try
             {
-                if (!TryResolveCoordinate(position, chbLockPoint.Checked, out position))
+                if (!TryResolveCoordinate(position, UseWindowCoordinatesForDraft(), out position))
                 {
                     if (!IsScriptRun)
                         AppPrompt.Show(this, "請將滑鼠移到已鎖定的視窗內。", "座標設定");
@@ -852,7 +820,7 @@ namespace MapleMacro
             public int Left, Top, Right, Bottom;
         }
 
-        private void ReadTargetBounds()
+        private Rectangle GetTargetBounds()
         {
             if (!HasTargetWindow())
                 throw new InvalidOperationException("已鎖定的視窗已關閉，請重新鎖定。");
@@ -867,15 +835,14 @@ namespace MapleMacro
                     PhysicalToLogicalPointForPerMonitorDPI(mainForm.Handle, ref bottomRight) &&
                     bottomRight.X > topLeft.X && bottomRight.Y > topLeft.Y)
                 {
-                    WindowRect = new System.Windows.Rect(topLeft.X, topLeft.Y, bottomRight.X - topLeft.X, bottomRight.Y - topLeft.Y);
-                    return;
+                    return Rectangle.FromLTRB(topLeft.X, topLeft.Y, bottomRight.X, bottomRight.Y);
                 }
             }
 
             // GetWindowRect uses the caller's logical coordinate space, like GetCursorPos.
             if (!GetWindowRect(targetWindow, out var bounds) || bounds.Right <= bounds.Left || bounds.Bottom <= bounds.Top)
                 throw new InvalidOperationException("無法取得鎖定視窗的有效範圍。");
-            WindowRect = new System.Windows.Rect(bounds.Left, bounds.Top, bounds.Right - bounds.Left, bounds.Bottom - bounds.Top);
+            return Rectangle.FromLTRB(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom);
         }
 
         #endregion
@@ -1039,20 +1006,6 @@ namespace MapleMacro
 
         #endregion
 
-        #region 拖曳視窗
-        [DllImport("user32.DLL", EntryPoint = "SendMessage")]
-        private extern static void SendMessage(System.IntPtr hWnd, int wMsg, int wParam, int lParam);
-        [DllImport("user32.DLL", EntryPoint = "ReleaseCapture")]
-        private extern static void ReleaseCapture();
-        private void panelTitleBar_MouseDown(object sender, MouseEventArgs e)
-        {
-            if (e.Button != MouseButtons.Left)
-                return;
-            ReleaseCapture();
-            SendMessage(this.Handle, 0x112, 0xf012, 0);
-        }
-        #endregion
-
         #region 視窗關閉與執行狀態
         private void btnClose_Click(object sender, EventArgs e)
         {
@@ -1075,9 +1028,6 @@ namespace MapleMacro
 
         internal void SetEditorRunning(bool running)
         {
-            // Keep the title bar enabled so the borderless editor can still be moved.
-            // Lock the editor surface and window actions while a script is running.
-            panelTitleBar.Enabled = true;
             btnClose.Enabled = !running;
             panelMain.Enabled = !running;
             dgvCommand.ReadOnly = running;

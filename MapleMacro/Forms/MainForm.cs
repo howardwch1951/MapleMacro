@@ -24,6 +24,8 @@ namespace MapleMacro
         private bool globalHotKeysAvailable;
         private readonly UpdateService update = UpdateService.Instance;
         private frmScriptEditor scriptEditor;
+        private frmReleaseNotes releaseNotes;
+        internal bool HasBeenShown { get; private set; }
         public ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
         #endregion
 
@@ -34,8 +36,8 @@ namespace MapleMacro
             if (LicenseManager.UsageMode == LicenseUsageMode.Designtime)
                 return;
 
-            WindowSnap.Attach(this, movesAttachedWindows: true);
-            labCaption.MouseDown += panelTitleBar_MouseDown;
+            WindowSnap.Attach(this, panelTitleBar, labCaption);
+            IniSettings.TrackWindow(this);
             this.Icon = Resources.Icon;
             //鍵盤事件處理
             kbHook.CaptureKeyDown = HandleGlobalKeyDown;
@@ -67,35 +69,53 @@ namespace MapleMacro
 
         private async void MainForm_Shown(object sender, EventArgs e)
         {
+            HasBeenShown = true;
+            SetStartupScriptControlsEnabled(false);
             try
             {
                 scriptEditor = new frmScriptEditor(this);
                 scriptEditor.InitializeScriptSession();
                 UpdateGlobalHotKeys();
-                globalHotKeysAvailable = kbHook.Start();
-                if (!globalHotKeysAvailable)
-                {
-                    labStatus.Text = $"全域熱鍵未啟用 ({kbHook.InstallError})";
-                    log.Warn($"全域鍵盤掛鉤安裝失敗，Win32 錯誤 {kbHook.InstallError}。");
-                }
                 scriptEditor.VisibleChanged += (editor, args) =>
                 {
                     if (!IsExecutionLocked && WindowState != FormWindowState.Minimized && Visible &&
                         !scriptEditor.IsSelectingWindow)
                         UpdateScriptEditorButton();
                 };
+
+                await CheckUpdateAsync(false);
+                if (appLifetime.IsCancellationRequested || IsDisposed || Disposing)
+                    return;
+
+                scriptEditor.RestorePreviousScript();
                 if (IniSettings.WasOpen("frmScriptEditor", true))
                     ShowScriptEditor();
                 UpdateScriptEditorButton();
-                scriptEditor.RestorePreviousScript();
                 ShowInstalledReleaseNotes();
-                await CheckUpdateAsync(false);
+
+                globalHotKeysAvailable = kbHook.Start();
+                if (!globalHotKeysAvailable)
+                {
+                    labStatus.Text = $"全域熱鍵未啟用 ({kbHook.InstallError})";
+                    log.Warn($"全域鍵盤掛鉤安裝失敗，Win32 錯誤 {kbHook.InstallError}。");
+                }
             }
             catch (Exception ex)
             {
                 log.Error(ex);
-                AppPrompt.Show(this, ex.Message, "錯誤", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                if (!IsDisposed && !Disposing)
+                    AppPrompt.Show(this, ex.Message, "錯誤", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+            finally
+            {
+                if (!IsDisposed && !Disposing)
+                    SetStartupScriptControlsEnabled(scriptEditor != null);
+            }
+        }
+
+        private void SetStartupScriptControlsEnabled(bool enabled)
+        {
+            startButton.Enabled = executionSettings.Enabled = scriptMenu.Enabled = btnScriptEditor.Enabled = enabled;
         }
 
         private void ScriptType_CheckedChanged(object sender, EventArgs e)
@@ -544,17 +564,6 @@ namespace MapleMacro
         #endregion
 
         #region 視窗拖曳與按鈕
-        [DllImport("user32.DLL", EntryPoint = "SendMessage")]
-        private extern static void SendMessage(System.IntPtr hWnd, int wMsg, int wParam, int lParam);
-        [DllImport("user32.DLL", EntryPoint = "ReleaseCapture")]
-        private extern static void ReleaseCapture();
-        private void panelTitleBar_MouseDown(object sender, MouseEventArgs e)
-        {
-            if (e.Button != MouseButtons.Left)
-                return;
-            ReleaseCapture();
-            SendMessage(this.Handle, 0x112, 0xf012, 0);
-        }
         private void btnClose_Click(object sender, EventArgs e)
         {
             this.Close();
@@ -673,8 +682,12 @@ namespace MapleMacro
             string notes = JsonConvert.DeserializeObject<string>(IniSettings.Read("Session", PendingNotesText, "\"\""));
             IniSettings.Set("Session", PendingNotesVersion, "");
             IniSettings.Set("Session", PendingNotesText, "");
-            if (!string.IsNullOrWhiteSpace(notes))
-                new frmReleaseNotes(this, notes).Show(this);
+            if (string.IsNullOrWhiteSpace(notes))
+                return;
+
+            releaseNotes = new frmReleaseNotes(this, notes);
+            releaseNotes.FormClosed += (sender, args) => releaseNotes = null;
+            releaseNotes.Show(this);
         }
 
         private async void menuCheckUpdate_Click(object sender, EventArgs e) => await CheckUpdateAsync(true);
@@ -705,9 +718,8 @@ namespace MapleMacro
             if (!scriptEditor.IsDisposed)
                 scriptEditor.SetEditorRunning(running);
 
-            var notes = Application.OpenForms["frmReleaseNotes"];
-            if (notes != null)
-                notes.Enabled = !running;
+            if (releaseNotes != null && !releaseNotes.IsDisposed)
+                releaseNotes.Enabled = !running;
         }
 
         private void btnScriptEditor_Click(object sender, EventArgs e)
@@ -725,7 +737,6 @@ namespace MapleMacro
         {
             scriptEditor.Show(this);
             scriptEditor.FitCommandPanel();
-            WindowLayout.ArrangeMainAndEditor(this, scriptEditor);
         }
 
         private void UpdateScriptEditorButton()
@@ -750,5 +761,6 @@ namespace MapleMacro
         }
 
         #endregion
+
     }
 }

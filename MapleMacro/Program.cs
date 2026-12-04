@@ -57,7 +57,7 @@ namespace MapleMacro
             }
             catch (Win32Exception ex)
             {
-                MessageBox.Show($"無法以系統管理員身分啟動 MapleMacro。\n{ex.Message}",
+                AppPrompt.Show(null, $"無法以系統管理員身分啟動 MapleMacro。\r\n{ex.Message}",
                     "MapleMacro", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
 

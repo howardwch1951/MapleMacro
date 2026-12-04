@@ -34,12 +34,6 @@
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle3 = new System.Windows.Forms.DataGridViewCellStyle();
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(frmScriptEditor));
             dgvCommand = new System.Windows.Forms.DataGridView();
-            colType = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            colFunction = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            colInfo = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            colNote = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            colCommand = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            colIsLockPoint = new System.Windows.Forms.DataGridViewCheckBoxColumn();
             btnAddText = new System.Windows.Forms.Button();
             txtKeyinText = new System.Windows.Forms.TextBox();
             label13 = new System.Windows.Forms.Label();
@@ -108,6 +102,12 @@
             txtScriptFileName = new System.Windows.Forms.TextBox();
             commandButtonsRow = new System.Windows.Forms.FlowLayoutPanel();
             tmrFindWindow = new System.Windows.Forms.Timer(components);
+            colType = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            colFunction = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            colInfo = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            colNote = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            colCommand = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            colIsLockPoint = new System.Windows.Forms.DataGridViewCheckBoxColumn();
             ((System.ComponentModel.ISupportInitialize)dgvCommand).BeginInit();
             panelTitleBar.SuspendLayout();
             panelMain.SuspendLayout();
@@ -173,71 +173,8 @@
             dgvCommand.RowsDefaultCellStyle = dataGridViewCellStyle3;
             dgvCommand.RowTemplate.Height = 26;
             dgvCommand.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
-            dgvCommand.Size = new System.Drawing.Size(344, 412);
+            dgvCommand.Size = new System.Drawing.Size(434, 466);
             dgvCommand.TabIndex = 43;
-            // 
-            // colType
-            // 
-            colType.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.None;
-            colType.DataPropertyName = "Type";
-            colType.HeaderText = "類型";
-            colType.MinimumWidth = 6;
-            colType.Name = "colType";
-            colType.ReadOnly = true;
-            colType.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
-            colType.Width = 58;
-            // 
-            // colFunction
-            // 
-            colFunction.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.None;
-            colFunction.DataPropertyName = "Function";
-            colFunction.HeaderText = "功能";
-            colFunction.MinimumWidth = 6;
-            colFunction.Name = "colFunction";
-            colFunction.ReadOnly = true;
-            colFunction.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
-            colFunction.Width = 74;
-            // 
-            // colInfo
-            // 
-            colInfo.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.None;
-            colInfo.DataPropertyName = "Info";
-            colInfo.HeaderText = "內容";
-            colInfo.MinimumWidth = 6;
-            colInfo.Name = "colInfo";
-            colInfo.ReadOnly = true;
-            colInfo.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
-            colInfo.Width = 114;
-            // 
-            // colNote
-            // 
-            colNote.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
-            colNote.DataPropertyName = "Note";
-            colNote.HeaderText = "備註";
-            colNote.MinimumWidth = 6;
-            colNote.Name = "colNote";
-            colNote.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
-            // 
-            // colCommand
-            // 
-            colCommand.DataPropertyName = "Command";
-            colCommand.HeaderText = "指令";
-            colCommand.MinimumWidth = 6;
-            colCommand.Name = "colCommand";
-            colCommand.ReadOnly = true;
-            colCommand.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
-            colCommand.Visible = false;
-            colCommand.Width = 48;
-            // 
-            // colIsLockPoint
-            // 
-            colIsLockPoint.DataPropertyName = "IsLockPoint";
-            colIsLockPoint.HeaderText = "鎖定視窗座標";
-            colIsLockPoint.MinimumWidth = 6;
-            colIsLockPoint.Name = "colIsLockPoint";
-            colIsLockPoint.ReadOnly = true;
-            colIsLockPoint.Visible = false;
-            colIsLockPoint.Width = 112;
             // 
             // btnAddText
             // 
@@ -642,9 +579,8 @@
             panelTitleBar.Location = new System.Drawing.Point(0, 0);
             panelTitleBar.Margin = new System.Windows.Forms.Padding(0);
             panelTitleBar.Name = "panelTitleBar";
-            panelTitleBar.Size = new System.Drawing.Size(764, 36);
+            panelTitleBar.Size = new System.Drawing.Size(850, 36);
             panelTitleBar.TabIndex = 45;
-            panelTitleBar.MouseDown += panelTitleBar_MouseDown;
             // 
             // labCaption
             // 
@@ -668,7 +604,7 @@
             btnClose.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             btnClose.Font = new System.Drawing.Font("Microsoft JhengHei UI", 10F);
             btnClose.ForeColor = System.Drawing.Color.White;
-            btnClose.Location = new System.Drawing.Point(724, 0);
+            btnClose.Location = new System.Drawing.Point(810, 0);
             btnClose.Name = "btnClose";
             btnClose.Size = new System.Drawing.Size(40, 36);
             btnClose.TabIndex = 3;
@@ -684,7 +620,7 @@
             panelMain.Location = new System.Drawing.Point(0, 36);
             panelMain.Name = "panelMain";
             panelMain.Padding = new System.Windows.Forms.Padding(5);
-            panelMain.Size = new System.Drawing.Size(764, 600);
+            panelMain.Size = new System.Drawing.Size(850, 600);
             panelMain.TabIndex = 46;
             // 
             // editorColumns
@@ -700,7 +636,7 @@
             editorColumns.Padding = new System.Windows.Forms.Padding(3);
             editorColumns.RowCount = 1;
             editorColumns.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            editorColumns.Size = new System.Drawing.Size(754, 590);
+            editorColumns.Size = new System.Drawing.Size(840, 590);
             editorColumns.TabIndex = 0;
             // 
             // panelAddCommand
@@ -759,7 +695,7 @@
             targetWindowCard.RowStyles.Add(new System.Windows.Forms.RowStyle());
             targetWindowCard.RowStyles.Add(new System.Windows.Forms.RowStyle());
             targetWindowCard.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            targetWindowCard.Size = new System.Drawing.Size(305, 164);
+            targetWindowCard.Size = new System.Drawing.Size(350, 164);
             targetWindowCard.TabIndex = 0;
             // 
             // targetWindowCardHeading
@@ -783,7 +719,7 @@
             enableWindowLockRow.Location = new System.Drawing.Point(9, 29);
             enableWindowLockRow.Margin = new System.Windows.Forms.Padding(0, 1, 0, 1);
             enableWindowLockRow.Name = "enableWindowLockRow";
-            enableWindowLockRow.Size = new System.Drawing.Size(287, 28);
+            enableWindowLockRow.Size = new System.Drawing.Size(332, 28);
             enableWindowLockRow.TabIndex = 1;
             enableWindowLockRow.WrapContents = false;
             // 
@@ -810,7 +746,7 @@
             panelLock.Enabled = false;
             panelLock.Location = new System.Drawing.Point(12, 61);
             panelLock.Name = "panelLock";
-            panelLock.Size = new System.Drawing.Size(281, 96);
+            panelLock.Size = new System.Drawing.Size(326, 96);
             panelLock.TabIndex = 47;
             // 
             // lockOptions
@@ -825,7 +761,7 @@
             lockOptions.Location = new System.Drawing.Point(0, 0);
             lockOptions.Margin = new System.Windows.Forms.Padding(0);
             lockOptions.Name = "lockOptions";
-            lockOptions.Size = new System.Drawing.Size(281, 96);
+            lockOptions.Size = new System.Drawing.Size(326, 96);
             lockOptions.TabIndex = 0;
             lockOptions.WrapContents = false;
             // 
@@ -937,7 +873,7 @@
             mouseCard.RowStyles.Add(new System.Windows.Forms.RowStyle());
             mouseCard.RowStyles.Add(new System.Windows.Forms.RowStyle());
             mouseCard.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            mouseCard.Size = new System.Drawing.Size(305, 130);
+            mouseCard.Size = new System.Drawing.Size(350, 130);
             mouseCard.TabIndex = 1;
             // 
             // mouseCardHeading
@@ -966,7 +902,7 @@
             mouseCommandRow.Location = new System.Drawing.Point(9, 29);
             mouseCommandRow.Margin = new System.Windows.Forms.Padding(0, 1, 0, 1);
             mouseCommandRow.Name = "mouseCommandRow";
-            mouseCommandRow.Size = new System.Drawing.Size(287, 34);
+            mouseCommandRow.Size = new System.Drawing.Size(332, 34);
             mouseCommandRow.TabIndex = 1;
             mouseCommandRow.WrapContents = false;
             // 
@@ -980,7 +916,7 @@
             coordinateHotKeyRow.Location = new System.Drawing.Point(9, 65);
             coordinateHotKeyRow.Margin = new System.Windows.Forms.Padding(0, 1, 0, 1);
             coordinateHotKeyRow.Name = "coordinateHotKeyRow";
-            coordinateHotKeyRow.Size = new System.Drawing.Size(287, 30);
+            coordinateHotKeyRow.Size = new System.Drawing.Size(332, 30);
             coordinateHotKeyRow.TabIndex = 2;
             coordinateHotKeyRow.WrapContents = false;
             // 
@@ -993,7 +929,7 @@
             relativeCoordinatesRow.Location = new System.Drawing.Point(9, 97);
             relativeCoordinatesRow.Margin = new System.Windows.Forms.Padding(0, 1, 0, 1);
             relativeCoordinatesRow.Name = "relativeCoordinatesRow";
-            relativeCoordinatesRow.Size = new System.Drawing.Size(287, 28);
+            relativeCoordinatesRow.Size = new System.Drawing.Size(332, 28);
             relativeCoordinatesRow.TabIndex = 1;
             relativeCoordinatesRow.WrapContents = false;
             // 
@@ -1030,7 +966,7 @@
             keyboardCard.RowStyles.Add(new System.Windows.Forms.RowStyle());
             keyboardCard.RowStyles.Add(new System.Windows.Forms.RowStyle());
             keyboardCard.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            keyboardCard.Size = new System.Drawing.Size(305, 70);
+            keyboardCard.Size = new System.Drawing.Size(350, 70);
             keyboardCard.TabIndex = 2;
             // 
             // keyboardCardHeading
@@ -1056,7 +992,7 @@
             keyCommandRow.Location = new System.Drawing.Point(9, 29);
             keyCommandRow.Margin = new System.Windows.Forms.Padding(0, 1, 0, 1);
             keyCommandRow.Name = "keyCommandRow";
-            keyCommandRow.Size = new System.Drawing.Size(287, 36);
+            keyCommandRow.Size = new System.Drawing.Size(332, 36);
             keyCommandRow.TabIndex = 1;
             keyCommandRow.WrapContents = false;
             // 
@@ -1098,7 +1034,7 @@
             textCard.RowStyles.Add(new System.Windows.Forms.RowStyle());
             textCard.RowStyles.Add(new System.Windows.Forms.RowStyle());
             textCard.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            textCard.Size = new System.Drawing.Size(305, 70);
+            textCard.Size = new System.Drawing.Size(350, 70);
             textCard.TabIndex = 3;
             // 
             // textCardHeading
@@ -1123,7 +1059,7 @@
             textCommandRow.Location = new System.Drawing.Point(9, 29);
             textCommandRow.Margin = new System.Windows.Forms.Padding(0, 1, 0, 1);
             textCommandRow.Name = "textCommandRow";
-            textCommandRow.Size = new System.Drawing.Size(287, 36);
+            textCommandRow.Size = new System.Drawing.Size(332, 36);
             textCommandRow.TabIndex = 1;
             textCommandRow.WrapContents = false;
             // 
@@ -1147,7 +1083,7 @@
             waitCard.RowStyles.Add(new System.Windows.Forms.RowStyle());
             waitCard.RowStyles.Add(new System.Windows.Forms.RowStyle());
             waitCard.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            waitCard.Size = new System.Drawing.Size(305, 102);
+            waitCard.Size = new System.Drawing.Size(350, 102);
             waitCard.TabIndex = 4;
             // 
             // waitCardHeading
@@ -1178,7 +1114,7 @@
             waitTimeRow.Location = new System.Drawing.Point(9, 29);
             waitTimeRow.Margin = new System.Windows.Forms.Padding(0, 1, 0, 1);
             waitTimeRow.Name = "waitTimeRow";
-            waitTimeRow.Size = new System.Drawing.Size(287, 30);
+            waitTimeRow.Size = new System.Drawing.Size(332, 30);
             waitTimeRow.TabIndex = 1;
             waitTimeRow.WrapContents = false;
             // 
@@ -1192,7 +1128,7 @@
             waitActionsRow.Location = new System.Drawing.Point(9, 61);
             waitActionsRow.Margin = new System.Windows.Forms.Padding(0, 1, 0, 1);
             waitActionsRow.Name = "waitActionsRow";
-            waitActionsRow.Size = new System.Drawing.Size(287, 36);
+            waitActionsRow.Size = new System.Drawing.Size(332, 36);
             waitActionsRow.TabIndex = 2;
             waitActionsRow.WrapContents = false;
             // 
@@ -1214,7 +1150,7 @@
             commandList.RowStyles.Add(new System.Windows.Forms.RowStyle());
             commandList.RowStyles.Add(new System.Windows.Forms.RowStyle());
             commandList.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            commandList.Size = new System.Drawing.Size(372, 578);
+            commandList.Size = new System.Drawing.Size(458, 578);
             commandList.TabIndex = 46;
             // 
             // commandListHeading
@@ -1239,7 +1175,7 @@
             scriptFileRow.Location = new System.Drawing.Point(9, 31);
             scriptFileRow.Margin = new System.Windows.Forms.Padding(0, 1, 0, 1);
             scriptFileRow.Name = "scriptFileRow";
-            scriptFileRow.Size = new System.Drawing.Size(350, 30);
+            scriptFileRow.Size = new System.Drawing.Size(440, 30);
             scriptFileRow.TabIndex = 1;
             scriptFileRow.WrapContents = false;
             // 
@@ -1280,7 +1216,7 @@
             commandButtonsRow.Location = new System.Drawing.Point(9, 63);
             commandButtonsRow.Margin = new System.Windows.Forms.Padding(0, 1, 0, 1);
             commandButtonsRow.Name = "commandButtonsRow";
-            commandButtonsRow.Size = new System.Drawing.Size(350, 36);
+            commandButtonsRow.Size = new System.Drawing.Size(440, 36);
             commandButtonsRow.TabIndex = 2;
             commandButtonsRow.WrapContents = false;
             // 
@@ -1289,12 +1225,75 @@
             tmrFindWindow.Interval = 35;
             tmrFindWindow.Tick += tmrFindWindow_Tick;
             // 
+            // colType
+            // 
+            colType.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.None;
+            colType.DataPropertyName = "Type";
+            colType.HeaderText = "類型";
+            colType.MinimumWidth = 6;
+            colType.Name = "colType";
+            colType.ReadOnly = true;
+            colType.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            colType.Width = 58;
+            // 
+            // colFunction
+            // 
+            colFunction.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.None;
+            colFunction.DataPropertyName = "Function";
+            colFunction.HeaderText = "功能";
+            colFunction.MinimumWidth = 6;
+            colFunction.Name = "colFunction";
+            colFunction.ReadOnly = true;
+            colFunction.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            colFunction.Width = 74;
+            // 
+            // colInfo
+            // 
+            colInfo.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
+            colInfo.DataPropertyName = "DisplayInfo";
+            colInfo.HeaderText = "內容";
+            colInfo.MinimumWidth = 6;
+            colInfo.Name = "colInfo";
+            colInfo.ReadOnly = true;
+            colInfo.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            // 
+            // colNote
+            // 
+            colNote.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.None;
+            colNote.DataPropertyName = "Note";
+            colNote.HeaderText = "備註";
+            colNote.MinimumWidth = 6;
+            colNote.Name = "colNote";
+            colNote.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            colNote.Width = 150;
+            // 
+            // colCommand
+            // 
+            colCommand.DataPropertyName = "Command";
+            colCommand.HeaderText = "指令";
+            colCommand.MinimumWidth = 6;
+            colCommand.Name = "colCommand";
+            colCommand.ReadOnly = true;
+            colCommand.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
+            colCommand.Visible = false;
+            colCommand.Width = 48;
+            // 
+            // colIsLockPoint
+            // 
+            colIsLockPoint.DataPropertyName = "IsLockPoint";
+            colIsLockPoint.HeaderText = "鎖定視窗座標";
+            colIsLockPoint.MinimumWidth = 6;
+            colIsLockPoint.Name = "colIsLockPoint";
+            colIsLockPoint.ReadOnly = true;
+            colIsLockPoint.Visible = false;
+            colIsLockPoint.Width = 112;
+            // 
             // frmScriptEditor
             // 
             AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
             AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
             BackColor = System.Drawing.Color.FromArgb(239, 244, 250);
-            ClientSize = new System.Drawing.Size(764, 636);
+            ClientSize = new System.Drawing.Size(850, 636);
             Controls.Add(panelMain);
             Controls.Add(panelTitleBar);
             FormBorderStyle = System.Windows.Forms.FormBorderStyle.None;
@@ -1389,12 +1388,6 @@
         private System.Windows.Forms.Label labCaption;
         private System.Windows.Forms.Button btnClose;
         private System.Windows.Forms.Panel panelMain;
-        private System.Windows.Forms.DataGridViewTextBoxColumn colType;
-        private System.Windows.Forms.DataGridViewTextBoxColumn colFunction;
-        private System.Windows.Forms.DataGridViewTextBoxColumn colInfo;
-        private System.Windows.Forms.DataGridViewTextBoxColumn colNote;
-        private System.Windows.Forms.DataGridViewTextBoxColumn colCommand;
-        private System.Windows.Forms.DataGridViewCheckBoxColumn colIsLockPoint;
         private System.Windows.Forms.Panel panelAddCommand;
         private System.Windows.Forms.TextBox txtKeyCommand;
         private System.Windows.Forms.Panel panelLock;
@@ -1434,5 +1427,11 @@
         private System.Windows.Forms.Label commandListHeading;
         private System.Windows.Forms.TableLayoutPanel commandList;
         private System.Windows.Forms.TableLayoutPanel editorColumns;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colType;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colFunction;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colInfo;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colNote;
+        private System.Windows.Forms.DataGridViewTextBoxColumn colCommand;
+        private System.Windows.Forms.DataGridViewCheckBoxColumn colIsLockPoint;
     }
 }

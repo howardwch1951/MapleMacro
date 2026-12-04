@@ -1,4 +1,6 @@
-﻿namespace MapleMacro
+﻿using Newtonsoft.Json;
+
+namespace MapleMacro
 {
     public class ScriptCommand
     {        
@@ -6,8 +8,17 @@
         public string Function { get; set; }
         public string Command { get; set; }
         public string Info { get; set; } = "";
-        public bool IsLockPoint { get; set; } = false;
+        // 舊腳本缺少此欄位時，座標視為螢幕絕對座標。
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Include, NullValueHandling = NullValueHandling.Ignore)]
+        public bool IsLockPoint { get; set; }
         public string Note { get; set; } = "";
+
+        internal bool IsMouse => Type?.Contains("滑鼠") == true;
+
+        [JsonIgnore]
+        public string DisplayInfo => IsMouse
+            ? $"{(IsLockPoint ? "視窗內座標" : "螢幕座標")}({Command})"
+            : Info;
 
         internal ScriptCommand Copy() => (ScriptCommand)MemberwiseClone();
 

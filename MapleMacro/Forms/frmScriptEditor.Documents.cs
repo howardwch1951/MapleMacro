@@ -172,7 +172,7 @@ namespace MapleMacro
                 CheckFileExists = true,
                 Title = "開啟腳本"
             };
-            if (dialog.ShowDialog(mainForm) != DialogResult.OK)
+            if (DialogPlacement.ShowFileDialog(dialog, mainForm) != DialogResult.OK)
                 return;
 
             try { OpenScript(dialog.FileName); }
@@ -195,7 +195,7 @@ namespace MapleMacro
                 CheckFileExists = true,
                 Title = "匯入舊版腳本"
             };
-            if (dialog.ShowDialog(mainForm) != DialogResult.OK)
+            if (DialogPlacement.ShowFileDialog(dialog, mainForm) != DialogResult.OK)
                 return;
 
             try { ImportLegacyScript(dialog.FileName); }
@@ -250,7 +250,7 @@ namespace MapleMacro
                     args.Cancel = true;
                     AppPrompt.Show(owner, "請使用 .mmscript 作為副檔名。", "儲存腳本");
                 };
-                if (dialog.ShowDialog(owner) != DialogResult.OK)
+                if (DialogPlacement.ShowFileDialog(dialog, owner) != DialogResult.OK)
                     return DialogResult.Cancel;
 
                 ScriptFile.Write(dialog.FileName, CaptureDocument());

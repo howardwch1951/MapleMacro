@@ -9,15 +9,18 @@ namespace MapleMacro
         internal static DialogResult Show(IWin32Window owner, string message, string title,
             MessageBoxButtons buttons = MessageBoxButtons.OK, MessageBoxIcon icon = MessageBoxIcon.None)
         {
-            using (var dialog = new frmPrompt(title, message, buttons, icon))
-                return dialog.ShowDialog(owner);
+            using var dialog = new frmPrompt(title, message, buttons, icon, DialogPlacement.GetWorkingArea());
+            return dialog.ShowDialog(owner);
         }
     }
 
     internal sealed class frmPrompt : Form
     {
-        internal frmPrompt(string title, string message, MessageBoxButtons buttons, MessageBoxIcon icon)
+        private readonly Rectangle workingArea;
+
+        internal frmPrompt(string title, string message, MessageBoxButtons buttons, MessageBoxIcon icon, Rectangle workingArea)
         {
+            this.workingArea = workingArea;
             Name = "frmPrompt";
             Text = title;
             Font = new Font("Microsoft JhengHei UI", 10);
@@ -26,7 +29,8 @@ namespace MapleMacro
             ClientSize = new Size(470, 235);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = ShowInTaskbar = false;
-            StartPosition = FormStartPosition.CenterParent;
+            StartPosition = FormStartPosition.Manual;
+            Location = WindowLayout.CenterInWorkingArea(Size, workingArea);
 
             var card = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(18) };
             card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -58,7 +62,6 @@ namespace MapleMacro
                 AcceptButton = CancelButton = AddButton("確定", DialogResult.OK, true);
             card.Controls.Add(actions, 0, 2);
             Controls.Add(card);
-            WindowSnap.Attach(this);
 
             Button AddButton(string text, DialogResult result, bool primary)
             {
@@ -72,6 +75,12 @@ namespace MapleMacro
                 actions.Controls.Add(button);
                 return button;
             }
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            Location = WindowLayout.CenterInWorkingArea(Size, workingArea);
         }
     }
 }
