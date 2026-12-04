@@ -121,11 +121,7 @@ namespace MapleMacro
                 {
                     if (AppPrompt.Show(mainForm, "是否恢復上一次使用的腳本?", "提示", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                     {
-                        string path = IniSettings.LastScript;
-                        if (string.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase))
-                            ImportLegacyScript(path);
-                        else
-                            OpenScript(path);
+                        OpenScript(IniSettings.LastScript);
                     }
                     else
                     {

@@ -12,34 +12,64 @@ namespace MapleMacro
     {
         internal const string Extension = ".mmscript";
         internal const string Filter = "MapleMacro 腳本 (*.mmscript)|*.mmscript";
-        internal const string LegacyFilter = "舊版腳本 (*.json)|*.json";
+        internal const string OpenFilter = "所有支援的腳本 (*.mmscript;*.json)|*.mmscript;*.json|" + Filter + "|舊版 JSON 腳本 (*.json)|*.json";
 
-        internal static ScriptDocument Read(string path)
+        internal static (ScriptDocument Document, bool RequiresUpgrade) Read(string path)
         {
             var root = ReadJson(path);
-            if (root is not JObject data || data["FormatVersion"]?.Type != JTokenType.Integer ||
-                (int)data["FormatVersion"] != ScriptDocument.CurrentVersion ||
-                data["Settings"] is not JObject settings || data["Commands"] is not JArray rows)
-                throw new InvalidDataException("此腳本格式不完整，或其版本目前不受支援。舊版 JSON 請使用「匯入舊版腳本」。");
-
             var serializer = JsonSerializer.Create(new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
-            var document = new ScriptDocument { Settings = settings.ToObject<ScriptSettings>(serializer) };
-            ReadCommands(document, rows, allowLegacyCommands: false);
-            return document;
+            if (root is JArray array)
+            {
+                var legacyDocument = new ScriptDocument();
+                ReadCommands(legacyDocument, array, serializer, allowLegacyCommands: true, defaultWindowCoordinates: false);
+                var mouseCommands = legacyDocument.Commands.Where(command => command.IsMouse).ToList();
+                legacyDocument.Settings.Editor.LockCoordinates = mouseCommands.Count > 0 &&
+                    mouseCommands.All(command => command.IsLockPoint);
+                return (legacyDocument, true);
+            }
+
+            if (root is not JObject data)
+                throw new InvalidDataException("腳本須為指令陣列或包含 Commands 的 JSON 物件。");
+
+            int version = ReadFormatVersion(data);
+            var commands = GetField(data, "Commands") ?? GetField(data, "ScriptCommands") ?? GetField(data, "ListCommand");
+            if (commands is not JArray rows)
+                throw new InvalidDataException("此腳本缺少有效的指令清單。");
+
+            JToken rawSettings = GetField(data, "Settings");
+            if (rawSettings != null && rawSettings.Type != JTokenType.Null && rawSettings is not JObject)
+                throw new InvalidDataException("腳本設定須為 JSON 物件。");
+
+            bool requiresUpgrade = version < ScriptDocument.CurrentFormatVersion ||
+                rawSettings is not JObject || !ReferenceEquals(commands, GetField(data, "Commands"));
+            var settings = (rawSettings as JObject ?? data).ToObject<ScriptSettings>(serializer);
+            bool? storedCoordinateMode = requiresUpgrade ? ReadCoordinateMode(rawSettings as JObject, data) : null;
+            var document = new ScriptDocument { Settings = settings };
+            if (storedCoordinateMode.HasValue)
+                document.Settings.Editor.LockCoordinates = storedCoordinateMode.Value;
+            ReadCommands(document, rows, serializer, requiresUpgrade, requiresUpgrade && storedCoordinateMode == true);
+            return (document, requiresUpgrade);
         }
 
-        internal static ScriptDocument ImportLegacy(string path)
+        private static int ReadFormatVersion(JObject data)
         {
-            if (ReadJson(path) is not JArray rows)
-                throw new InvalidDataException("舊版 JSON 腳本應是指令陣列，例如 [ { ... } ]。新版 .mmscript 請使用「開啟腳本」。");
-
-            var document = new ScriptDocument();
-            ReadCommands(document, rows, allowLegacyCommands: true);
-            var mouseCommands = document.Commands.Where(command => command.Type == "滑鼠").ToList();
-            document.Settings.Editor.LockCoordinates = mouseCommands.Count > 0 &&
-                mouseCommands.All(command => command.IsLockPoint);
-            return document;
+            JToken version = GetField(data, "FormatVersion");
+            if (version == null || version.Type == JTokenType.Null)
+                return 0;
+            if (version.Type != JTokenType.Integer || !int.TryParse(version.ToString(), out int value) || value < 0)
+                throw new InvalidDataException("腳本格式版本必須為非負整數。");
+            if (value > ScriptDocument.CurrentFormatVersion)
+                throw new InvalidDataException($"此腳本使用第 {value} 版格式，請更新 MapleMacro 後再開啟。");
+            return value;
         }
+
+        private static JToken GetField(JObject data, string name) => data?.GetValue(name, StringComparison.OrdinalIgnoreCase);
+
+        private static bool? ReadCoordinateMode(JObject settings, JObject root) =>
+            (bool?)GetField(GetField(settings, "Editor") as JObject, "LockCoordinates") ??
+            (bool?)GetField(settings, "LockCoordinates") ??
+            (bool?)GetField(GetField(root, "Editor") as JObject, "LockCoordinates") ??
+            (bool?)GetField(root, "LockCoordinates");
 
         private static JToken ReadJson(string path)
         {
@@ -51,7 +81,8 @@ namespace MapleMacro
             return root;
         }
 
-        private static void ReadCommands(ScriptDocument document, JArray rows, bool allowLegacyCommands)
+        private static void ReadCommands(ScriptDocument document, JArray rows, JsonSerializer serializer,
+            bool allowLegacyCommands, bool defaultWindowCoordinates)
         {
             foreach (JToken row in rows)
             {
@@ -59,14 +90,22 @@ namespace MapleMacro
                 {
                     if (row is not JObject commandData)
                         throw new InvalidDataException("指令必須是 JSON 物件。");
-                    var command = allowLegacyCommands && commandData["Type"] == null
-                        ? ReadLegacyCommand(commandData)
-                        : commandData.ToObject<ScriptCommand>();
+                    var command = allowLegacyCommands && GetField(commandData, "Type") == null
+                        ? ReadLegacyCommand(commandData, serializer)
+                        : commandData.ToObject<ScriptCommand>(serializer);
                     if (string.IsNullOrWhiteSpace(command.Type) ||
                         string.IsNullOrWhiteSpace(command.Function) || command.Command == null)
                         throw new InvalidDataException("缺少指令類型、功能或內容。");
                     command.Info ??= "";
                     command.Note ??= "";
+                    if (allowLegacyCommands && command.IsMouse)
+                    {
+                        command.IsLockPoint = (bool?)GetField(commandData, nameof(ScriptCommand.IsLockPoint)) ??
+                            (bool?)GetField(commandData, "IsWindowRelative") ??
+                            (bool?)GetField(commandData, "LockToWindow") ??
+                            (bool?)GetField(commandData, "LockWindow") ??
+                            defaultWindowCoordinates;
+                    }
                     if (allowLegacyCommands && command.Type == "其他" && command.Function == "等待")
                         command.Command = NormalizeLegacyWait(command.Command);
                     document.Commands.Add(command);
@@ -78,21 +117,21 @@ namespace MapleMacro
             }
         }
 
-        private static ScriptCommand ReadLegacyCommand(JObject data)
+        private static ScriptCommand ReadLegacyCommand(JObject data, JsonSerializer serializer)
         {
-            if (data["Point"] is not JObject point)
-                return ConvertLegacy(data.ToObject<LegacyScriptCommand>());
+            if (GetField(data, "Point") is not JObject point)
+                return ConvertLegacy(data.ToObject<LegacyScriptCommand>(serializer));
 
             // Early serializers used an X/Y object, while the Point converter also accepts a string.
-            if (!int.TryParse((string)point["X"], NumberStyles.Integer, CultureInfo.InvariantCulture, out int x) ||
-                !int.TryParse((string)point["Y"], NumberStyles.Integer, CultureInfo.InvariantCulture, out int y))
+            if (!int.TryParse((string)GetField(point, "X"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int x) ||
+                !int.TryParse((string)GetField(point, "Y"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int y))
                 throw new InvalidDataException("座標必須包含整數 X 和 Y。");
             return ConvertLegacy(new LegacyScriptCommand
             {
-                Name = (string)data["Name"],
-                Command = (string)data["Command"],
+                Name = (string)GetField(data, "Name"),
+                Command = (string)GetField(data, "Command"),
                 Point = new Point(x, y),
-                LockWindow = (bool?)data["LockWindow"] ?? false
+                LockWindow = (bool?)GetField(data, "LockWindow") ?? false
             });
         }
 
@@ -105,13 +144,13 @@ namespace MapleMacro
             return seconds.ToString("R", CultureInfo.CurrentCulture);
         }
 
-        internal static void Write(string path, ScriptDocument document)
+        internal static void Write(string path, ScriptDocument document, bool allowOverwrite = true)
         {
             string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 File.WriteAllText(temporary, JsonConvert.SerializeObject(document, Formatting.Indented));
-                if (File.Exists(path))
+                if (allowOverwrite && File.Exists(path))
                     File.Replace(temporary, path, null);
                 else
                     File.Move(temporary, path);

@@ -96,7 +96,27 @@ namespace MapleMacro
             MainForm.ApplyScriptNumber(txtSleepMilliseconds, 0);
         }
 
-        private void OpenScript(string path) => ReplaceDocument(ScriptFile.Read(path), path);
+        private void OpenScript(string path)
+        {
+            var (document, requiresUpgrade) = ScriptFile.Read(path);
+            if (requiresUpgrade)
+            {
+                bool sameFile = string.Equals(Path.GetExtension(path), ScriptFile.Extension, StringComparison.OrdinalIgnoreCase);
+                string destination = sameFile ? path : Path.ChangeExtension(path, ScriptFile.Extension);
+                bool overwrite = sameFile || File.Exists(destination);
+                string message = "偵測到此腳本為舊版格式，將會自動轉換為最新格式並儲存，是否繼續？";
+                if (!sameFile && overwrite)
+                    message += $"\r\n\r\n同一資料夾已存在「{Path.GetFileName(destination)}」。繼續將覆蓋該檔案。";
+                if (AppPrompt.Show(mainForm, message, "升級腳本格式", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question) != DialogResult.Yes)
+                    return;
+
+                ScriptFile.Write(destination, document, allowOverwrite: overwrite);
+                path = destination;
+            }
+
+            ReplaceDocument(document, path);
+        }
 
         private void ReplaceDocument(ScriptDocument document, string path, string importName = null, bool resetDraft = false)
         {
@@ -168,7 +188,7 @@ namespace MapleMacro
             using var dialog = new OpenFileDialog
             {
                 InitialDirectory = AppDataPaths.ScriptsDirectory,
-                Filter = ScriptFile.Filter,
+                Filter = ScriptFile.OpenFilter,
                 CheckFileExists = true,
                 Title = "開啟腳本"
             };
@@ -191,7 +211,7 @@ namespace MapleMacro
             using var dialog = new OpenFileDialog
             {
                 InitialDirectory = AppDataPaths.ScriptsDirectory,
-                Filter = ScriptFile.LegacyFilter,
+                Filter = ScriptFile.OpenFilter,
                 CheckFileExists = true,
                 Title = "匯入舊版腳本"
             };
@@ -208,7 +228,7 @@ namespace MapleMacro
 
         private void ImportLegacyScript(string path)
         {
-            var document = ScriptFile.ImportLegacy(path);
+            var (document, _) = ScriptFile.Read(path);
             ReplaceDocument(document, "", Path.GetFileNameWithoutExtension(path));
             SaveScripts();
         }

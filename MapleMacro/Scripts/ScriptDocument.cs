@@ -4,8 +4,8 @@ namespace MapleMacro
 {
     internal sealed class ScriptDocument
     {
-        internal const int CurrentVersion = 1;
-        public int FormatVersion { get; set; } = CurrentVersion;
+        internal const int CurrentFormatVersion = 2;
+        public int FormatVersion => CurrentFormatVersion;
         public List<ScriptCommand> Commands { get; set; } = new();
         public ScriptSettings Settings { get; set; } = new();
     }
