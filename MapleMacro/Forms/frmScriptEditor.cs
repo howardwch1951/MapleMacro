@@ -479,8 +479,8 @@ namespace MapleMacro
                         windowMonitor.Start();
                     }
 
-                    // With no initial wait, activate the first target before minimizing our own forms.
-                    if (intervalSeconds > 0 || !bringTargetForward)
+                    // 第一輪直接執行。有指定目標時，先啟用目標再最小化程式視窗。
+                    if (!bringTargetForward)
                         PrepareRunWindowsOnce();
                     EndTime = durationSeconds.HasValue ? DateTime.Now.AddSeconds(durationSeconds.Value) : DateTime.MaxValue;
                     var runner = new ScriptRunner(
@@ -563,20 +563,9 @@ namespace MapleMacro
             if (command.Type.Contains("其他") && command.Function.Contains("文字") &&
                 !string.IsNullOrEmpty(command.Command))
             {
-                var previous = Clipboard.GetDataObject();
-                try
-                {
-                    Clipboard.SetText(command.Command);
-                    mainForm.DispatchKeyboardInput(() => SendKeys.SendWait("^{v}"));
-                    await Task.Delay(100, cancellation);
-                }
-                finally
-                {
-                    if (previous == null)
-                        Clipboard.Clear();
-                    else
-                        Clipboard.SetDataObject(previous, true);
-                }
+                await ClipboardTextInput.PasteAsync(command.Command,
+                    () => mainForm.DispatchKeyboardInput(() => SendKeys.SendWait("^{v}")),
+                    ex => log.Warn("文字輸入後無法還原剪貼簿。", ex), cancellation);
             }
         }
 

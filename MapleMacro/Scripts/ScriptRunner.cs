@@ -28,16 +28,11 @@ namespace MapleMacro
                 return;
 
             var elapsed = Stopwatch.StartNew();
+            TimeSpan lastMessagePumpYield = TimeSpan.Zero;
             TimeSpan deadline = duration ?? TimeSpan.MaxValue;
-            do
+            reportCommand(null, commands[0]);
+            while (elapsed.Elapsed < deadline)
             {
-                reportCommand(null, commands[0]);
-                reportNextRun(DateTime.Now + interval);
-                await WaitAsync(interval, deadline - elapsed.Elapsed, cancellation);
-                reportNextRun(DateTime.MinValue);
-                if (elapsed.Elapsed >= deadline)
-                    return;
-
                 cancellation.ThrowIfCancellationRequested();
                 await prepareCycle(cancellation);
 
@@ -56,8 +51,8 @@ namespace MapleMacro
                     {
                         TimeSpan wait = TimeSpan.FromSeconds(Convert.ToDouble(current.Command));
                         reportWait(DateTime.Now + wait);
-                        await WaitAsync(wait, deadline - elapsed.Elapsed, cancellation);
-                        reportWait(DateTime.MinValue);
+                        try { await WaitAsync(wait, deadline - elapsed.Elapsed, cancellation); }
+                        finally { reportWait(DateTime.MinValue); }
                     }
                     else
                     {
@@ -66,9 +61,26 @@ namespace MapleMacro
                     }
                 }
 
-                if (!singleRun && interval == TimeSpan.Zero)
-                    await WaitAsync(TimeSpan.FromMilliseconds(15), deadline - elapsed.Elapsed, cancellation);
-            } while (!singleRun && elapsed.Elapsed < deadline);
+                cancellation.ThrowIfCancellationRequested();
+                if (singleRun || elapsed.Elapsed >= deadline)
+                    return;
+
+                if (interval == TimeSpan.Zero)
+                {
+                    // 零間隔通常直接進入下一輪，密集連跑時定期讓訊息迴圈處理停止事件。
+                    if (elapsed.Elapsed - lastMessagePumpYield >= TimeSpan.FromMilliseconds(16))
+                    {
+                        await Task.Delay(1, cancellation);
+                        lastMessagePumpYield = elapsed.Elapsed;
+                    }
+                    continue;
+                }
+
+                reportCommand(null, commands[0]);
+                reportNextRun(DateTime.Now + interval);
+                try { await WaitAsync(interval, deadline - elapsed.Elapsed, cancellation); }
+                finally { reportNextRun(DateTime.MinValue); }
+            }
         }
 
         private static async Task WaitAsync(TimeSpan requested, TimeSpan remaining, CancellationToken cancellation)
