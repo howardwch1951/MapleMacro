@@ -140,7 +140,8 @@ namespace MapleMacro
 
         private async void ScriptStart()
         {
-            if (scriptEditor == null || IsExecutionLocked || scriptEditor.IsSelectingWindow || !Enabled)
+            if (scriptEditor == null || IsExecutionLocked || scriptEditor.IsSelectingWindow ||
+                scriptEditor.IsEditingCommand || !Enabled)
                 return;
 
             if (scriptEditor.Commands.Count == 0)
@@ -195,9 +196,10 @@ namespace MapleMacro
                     runStatus = null;
                     if (!IsDisposed && !Disposing)
                     {
+                        IntPtr foreground = GetForegroundWindow();
                         foreach (var entry in visibleWindows)
                             if (!entry.Window.IsDisposed)
-                                entry.Window.WindowState = entry.State;
+                                RestoreWithoutActivation(entry.Window, entry.State, foreground);
                         ResetScriptStatus();
                     }
                 }
@@ -212,6 +214,35 @@ namespace MapleMacro
         }
 
         private void ScriptStop() => scriptEditor?.StopScript();
+
+        private const int SwShowNoActivate = 4;
+        private const uint SwpNoSize = 0x0001;
+        private const uint SwpNoMove = 0x0002;
+        private const uint SwpNoActivate = 0x0010;
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr window, int command);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+        // 停止腳本後還原視窗，但不啟用，也不蓋過目前的前景視窗（例如遊戲）。
+        private static void RestoreWithoutActivation(Form window, FormWindowState state, IntPtr foreground)
+        {
+            if (state != FormWindowState.Normal || window.WindowState != FormWindowState.Minimized)
+            {
+                window.WindowState = state;
+                return;
+            }
+
+            ShowWindow(window.Handle, SwShowNoActivate);
+            if (foreground != IntPtr.Zero && GetWindowThreadProcessId(foreground, out uint processId) != 0 &&
+                processId != (uint)Environment.ProcessId)
+                SetWindowPos(window.Handle, foreground, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+        }
 
         private void ResetScriptStatus()
         {
@@ -530,6 +561,9 @@ namespace MapleMacro
                     return;
                 }
 
+                if (scriptEditor.IsEditingCommand)
+                    scriptEditor.CancelCommandEdit();
+
                 if (!installingUpdate && !ConfirmScriptSaved("關閉程式"))
                 {
                     e.Cancel = true;
@@ -597,10 +631,18 @@ namespace MapleMacro
 
             checkingUpdate = true;
             menuCheckUpdate.Enabled = false;
-            if (manual)
-                menuCheckUpdate.Text = "檢查更新中…";
+            string previousStatus = labStatus.Text;
+
+            void SetUpdateStatus(string text)
+            {
+                menuCheckUpdate.Text = text;
+                if (!manual)
+                    labStatus.Text = text;
+            }
+
             try
             {
+                SetUpdateStatus("正在檢查更新…");
                 var available = await update.CheckAsync();
                 appLifetime.Token.ThrowIfCancellationRequested();
                 if (IsExecutionLocked || scriptEditor.IsSelectingWindow || IsDisposed)
@@ -627,11 +669,11 @@ namespace MapleMacro
                 startButton.Enabled = false;
                 scriptMenu.Enabled = false;
                 SetSecondaryWindowsRunning(true);
-                menuCheckUpdate.Text = "正在下載更新…";
+                SetUpdateStatus("正在下載更新…");
                 var progress = new Progress<int>(percent =>
                 {
                     if (installingUpdate && !IsDisposed)
-                        menuCheckUpdate.Text = $"正在下載更新 {percent}%";
+                        SetUpdateStatus($"正在下載更新 {percent}%");
                 });
                 await update.DownloadAsync(available, ((IProgress<int>)progress).Report, appLifetime.Token);
                 appLifetime.Token.ThrowIfCancellationRequested();
@@ -640,7 +682,7 @@ namespace MapleMacro
                 IniSettings.Set("Session", PendingNotesVersion, release.Version.ToString());
                 IniSettings.Set("Session", PendingNotesText, JsonConvert.SerializeObject(release.NotesMarkdown ?? ""));
                 IniSettings.SaveConfigFile();
-                menuCheckUpdate.Text = "正在重新啟動…";
+                SetUpdateStatus("正在重新啟動…");
                 update.ApplyAndRestart(available);
             }
             catch (OperationCanceledException) when (appLifetime.IsCancellationRequested)
@@ -670,6 +712,8 @@ namespace MapleMacro
                 {
                     menuCheckUpdate.Enabled = !IsExecutionLocked;
                     menuCheckUpdate.Text = "檢查更新";
+                    if (!manual)
+                        labStatus.Text = previousStatus;
                 }
             }
         }
@@ -711,6 +755,12 @@ namespace MapleMacro
             menuCheckUpdate.Enabled = !running && !checkingUpdate;
             labStatus.Text = running ? "執行中" : globalHotKeysAvailable ? "待命" : $"全域熱鍵未啟用 ({kbHook.InstallError})";
             labStatus.ForeColor = running ? Color.FromArgb(15, 112, 81) : Color.FromArgb(70, 90, 114);
+        }
+
+        // 編輯指令期間鎖定執行設定、開始按鈕、腳本選單與編輯器開關。
+        internal void SetCommandEditing(bool editing)
+        {
+            startButton.Enabled = executionSettings.Enabled = scriptMenu.Enabled = btnScriptEditor.Enabled = !editing;
         }
 
         private void SetSecondaryWindowsRunning(bool running)

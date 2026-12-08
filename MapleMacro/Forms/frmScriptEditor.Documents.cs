@@ -205,7 +205,8 @@ namespace MapleMacro
 
         internal void ImportLegacyScript()
         {
-            if (!ConfirmReplacingCommands("匯入舊版腳本", "匯入舊版腳本會取代目前的指令清單。要繼續嗎？"))
+            if (!ConfirmReplacingCommands("匯入舊版腳本", "匯入舊版腳本會取代目前的指令清單。要繼續嗎？",
+                confirmSavedCommands: true))
                 return;
 
             using var dialog = new OpenFileDialog
@@ -233,14 +234,15 @@ namespace MapleMacro
             SaveScripts();
         }
 
-        private bool ConfirmReplacingCommands(string title, string message)
+        private bool ConfirmReplacingCommands(string title, string message, bool confirmSavedCommands = false)
         {
             CommitPendingEdit();
-            return Commands.Count == 0 ||
+            bool needsConfirmation = confirmSavedCommands ? Commands.Count > 0 : IsDirty;
+            return !needsConfirmation ||
                 AppPrompt.Show(mainForm, message, title, MessageBoxButtons.YesNo) == DialogResult.Yes;
         }
 
-        internal DialogResult SaveScripts()
+        internal DialogResult SaveScripts(bool notifySaved = false)
         {
             CommitPendingEdit();
             IWin32Window owner = mainForm;
@@ -253,6 +255,18 @@ namespace MapleMacro
 
             try
             {
+                // 已開啟或已儲存過的腳本直接覆寫原檔，不再詢問儲存位置。
+                if (pendingImportName == null && !string.IsNullOrEmpty(ScriptFilePath))
+                {
+                    string path = ScriptFilePath;
+                    ScriptFile.Write(path, CaptureDocument());
+                    SetDocumentState(path);
+                    if (notifySaved)
+                        AppPrompt.Show(owner, $"已儲存腳本「{Path.GetFileName(path)}」。", "儲存腳本",
+                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return DialogResult.OK;
+                }
+
                 Directory.CreateDirectory(AppDataPaths.ScriptsDirectory);
                 using var dialog = new SaveFileDialog
                 {

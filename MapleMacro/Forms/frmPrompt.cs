@@ -82,6 +82,12 @@ namespace MapleMacro
             base.OnLoad(e);
             Location = WindowLayout.CenterInWorkingArea(Size, workingArea);
         }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            Activate();
+        }
     }
 }
 

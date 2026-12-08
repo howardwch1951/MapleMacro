@@ -72,9 +72,17 @@ namespace MapleMacro
             WindowSnap.AttachFollower(this, owner, DockedEdge.Right, rememberPlacement: true, panelTitleBar, labCaption);
             IniSettings.TrackWindow(this, trackBounds: false);
             dgvCommand.AutoGenerateColumns = false;
+            // 指令清單只供檢視與選取，內容一律透過「編輯」修改，不允許點兩下直接編輯儲存格。
+            dgvCommand.ReadOnly = true;
+            dgvCommand.EditMode = DataGridViewEditMode.EditProgrammatically;
             dgvCommand.DataSource = Commands;
             foreach (var button in new[] { btnMoveUp, btnMoveDown, btnRemove })
                 button.Enabled = false;
+            foreach (var button in new[] { btnMoveUp, btnMoveDown, btnRemove, btnEditCommand, btnCancelEdit })
+            {
+                button.EnabledChanged += (sender, args) => StyleCommandActionButton((Button)sender);
+                StyleCommandActionButton(button);
+            }
             dgvCommand.SelectionChanged += (sender, args) => RefreshCommandActions();
             dgvCommand.MouseClick += dgvCommand_MouseClick;
             mainForm = owner;
@@ -341,7 +349,7 @@ namespace MapleMacro
 
         private void chbLockPoint_CheckedChanged(object sender, EventArgs e)
         {
-            if (!applyingScriptSettings)
+            if (!applyingScriptSettings && !IsEditingCommand)
                 ClearCapturedCoordinates();
         }
 
@@ -644,7 +652,7 @@ namespace MapleMacro
                     Command = waitSeconds.ToString(),
                     Info = $"等待 {waitSeconds} 秒"
                 };
-                AddCommand(sc);
+                SubmitCommand(sc);
             }
         }
 
@@ -670,7 +678,7 @@ namespace MapleMacro
                     Info = $"{keyType} {txtKeyCommand.Text}",
                 };
 
-                AddCommand(sc);
+                SubmitCommand(sc);
             }
         }
         #endregion
@@ -683,7 +691,7 @@ namespace MapleMacro
 
             try
             {
-                bool relative = UseWindowCoordinatesForDraft();
+                bool relative = EditingMouseCoordinateMode ?? UseWindowCoordinatesForDraft();
                 if (string.IsNullOrEmpty(cmbMouseType.Text))
                 {
                     AppPrompt.Show(this, "滑鼠模式不得為空!", "錯誤", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -702,7 +710,7 @@ namespace MapleMacro
                         IsLockPoint = relative
                     };
                     command.Info = command.DisplayInfo;
-                    AddCommand(command);
+                    SubmitCommand(command);
                 }
             }
             catch (Exception ex)
@@ -779,7 +787,8 @@ namespace MapleMacro
         {
             try
             {
-                if (!TryResolveCoordinate(position, UseWindowCoordinatesForDraft(), out position))
+                bool relative = EditingMouseCoordinateMode ?? UseWindowCoordinatesForDraft();
+                if (!TryResolveCoordinate(position, relative, out position))
                 {
                     if (!IsScriptRun)
                         AppPrompt.Show(this, "請將滑鼠移到已鎖定的視窗內。", "座標設定");
@@ -847,8 +856,10 @@ namespace MapleMacro
                     Command = txtKeyinText.Text,
                     Info = $"{txtKeyinText.Text}"
                 };
-                AddCommand(sc);
-                txtKeyinText.Text = string.Empty;
+                bool editing = IsEditingCommand;
+                SubmitCommand(sc);
+                if (!editing)
+                    txtKeyinText.Text = string.Empty;
             }
         }
 
@@ -862,7 +873,7 @@ namespace MapleMacro
 
                 // 檢查是否在空白區域
                 DataGridView.HitTestInfo hitTestInfo = dgvCommand.HitTest(clickLocation.X, clickLocation.Y);
-                if (hitTestInfo.Type == DataGridViewHitTestType.None)
+                if (hitTestInfo.Type == DataGridViewHitTestType.None && !IsEditingCommand)
                 {
                     dgvCommand.ClearSelection();
                 }
@@ -952,10 +963,24 @@ namespace MapleMacro
 
         private void RefreshCommandActions()
         {
+            if (HandleEditingSelection())
+                return;
+
             int index = SelectedCommandIndex;
+            btnEditCommand.Enabled = !IsScriptRun && index >= 0 && index < Commands.Count;
             btnRemove.Enabled = !IsScriptRun && index >= 0;
             btnMoveUp.Enabled = !IsScriptRun && index > 0;
             btnMoveDown.Enabled = !IsScriptRun && index >= 0 && index + 1 < Commands.Count;
+        }
+
+        // 指令清單操作按鈕可用時（已選取資料列）改用較深的底色，與停用狀態區分。
+        private static void StyleCommandActionButton(Button button)
+        {
+            bool active = button.Enabled;
+            button.BackColor = active ? Color.FromArgb(218, 235, 255) : Color.White;
+            button.ForeColor = active ? Color.FromArgb(19, 68, 130) : Color.FromArgb(27, 43, 63);
+            button.FlatAppearance.BorderColor = active ? Color.FromArgb(103, 153, 214) : Color.FromArgb(220, 230, 242);
+            button.FlatAppearance.MouseOverBackColor = active ? Color.FromArgb(198, 222, 252) : Color.White;
         }
 
         private void MoveSelectedCommand(int offset)
@@ -994,6 +1019,8 @@ namespace MapleMacro
         #region 視窗關閉與執行狀態
         private void btnClose_Click(object sender, EventArgs e)
         {
+            if (IsEditingCommand)
+                return;
             StopWindowSelection();
             this.Hide();
         }
@@ -1004,7 +1031,7 @@ namespace MapleMacro
                 return;
 
             e.Cancel = true;
-            if (mainForm.IsExecutionLocked)
+            if (mainForm.IsExecutionLocked || IsEditingCommand)
                 return;
 
             StopWindowSelection();
@@ -1015,7 +1042,6 @@ namespace MapleMacro
         {
             btnClose.Enabled = !running;
             panelMain.Enabled = !running;
-            dgvCommand.ReadOnly = running;
             if (!running)
                 RefreshCommandActions();
         }

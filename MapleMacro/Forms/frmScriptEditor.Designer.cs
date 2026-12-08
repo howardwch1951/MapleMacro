@@ -45,6 +45,8 @@
             label6 = new System.Windows.Forms.Label();
             txtSetPoint = new System.Windows.Forms.TextBox();
             btnRemove = new System.Windows.Forms.Button();
+            btnEditCommand = new System.Windows.Forms.Button();
+            btnCancelEdit = new System.Windows.Forms.Button();
             btnMoveDown = new System.Windows.Forms.Button();
             btnMoveUp = new System.Windows.Forms.Button();
             btnAddKey = new System.Windows.Forms.Button();
@@ -348,6 +350,50 @@
             btnRemove.Text = "刪除";
             btnRemove.UseVisualStyleBackColor = false;
             btnRemove.Click += btnRemove_Click;
+            //
+            // btnEditCommand
+            //
+            btnEditCommand.AccessibleName = "編輯選取指令";
+            btnEditCommand.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            btnEditCommand.AutoSize = true;
+            btnEditCommand.BackColor = System.Drawing.Color.White;
+            btnEditCommand.Cursor = System.Windows.Forms.Cursors.Hand;
+            btnEditCommand.Enabled = false;
+            btnEditCommand.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(220, 230, 242);
+            btnEditCommand.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            btnEditCommand.Font = new System.Drawing.Font("Microsoft JhengHei UI", 10F);
+            btnEditCommand.ForeColor = System.Drawing.Color.FromArgb(27, 43, 63);
+            btnEditCommand.Location = new System.Drawing.Point(213, 3);
+            btnEditCommand.Margin = new System.Windows.Forms.Padding(7, 3, 3, 3);
+            btnEditCommand.MinimumSize = new System.Drawing.Size(60, 30);
+            btnEditCommand.Name = "btnEditCommand";
+            btnEditCommand.Size = new System.Drawing.Size(60, 30);
+            btnEditCommand.TabIndex = 4;
+            btnEditCommand.Text = "編輯";
+            btnEditCommand.UseVisualStyleBackColor = false;
+            btnEditCommand.Click += btnEditCommand_Click;
+            //
+            // btnCancelEdit
+            //
+            btnCancelEdit.AccessibleName = "取消編輯";
+            btnCancelEdit.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            btnCancelEdit.AutoSize = true;
+            btnCancelEdit.BackColor = System.Drawing.Color.White;
+            btnCancelEdit.Cursor = System.Windows.Forms.Cursors.Hand;
+            btnCancelEdit.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(220, 230, 242);
+            btnCancelEdit.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            btnCancelEdit.Font = new System.Drawing.Font("Microsoft JhengHei UI", 10F);
+            btnCancelEdit.ForeColor = System.Drawing.Color.FromArgb(27, 43, 63);
+            btnCancelEdit.Location = new System.Drawing.Point(283, 3);
+            btnCancelEdit.Margin = new System.Windows.Forms.Padding(7, 3, 3, 3);
+            btnCancelEdit.MinimumSize = new System.Drawing.Size(60, 30);
+            btnCancelEdit.Name = "btnCancelEdit";
+            btnCancelEdit.Size = new System.Drawing.Size(80, 30);
+            btnCancelEdit.TabIndex = 5;
+            btnCancelEdit.Text = "取消編輯";
+            btnCancelEdit.UseVisualStyleBackColor = false;
+            btnCancelEdit.Visible = false;
+            btnCancelEdit.Click += btnCancelEdit_Click;
             // 
             // btnMoveDown
             // 
@@ -1212,6 +1258,8 @@
             commandButtonsRow.Controls.Add(btnMoveUp);
             commandButtonsRow.Controls.Add(btnMoveDown);
             commandButtonsRow.Controls.Add(btnRemove);
+            commandButtonsRow.Controls.Add(btnEditCommand);
+            commandButtonsRow.Controls.Add(btnCancelEdit);
             commandButtonsRow.Dock = System.Windows.Forms.DockStyle.Top;
             commandButtonsRow.Location = new System.Drawing.Point(9, 63);
             commandButtonsRow.Margin = new System.Windows.Forms.Padding(0, 1, 0, 1);
@@ -1370,6 +1418,8 @@
         private System.Windows.Forms.Label label6;
         private System.Windows.Forms.TextBox txtSetPoint;
         private System.Windows.Forms.Button btnRemove;
+        private System.Windows.Forms.Button btnEditCommand;
+        private System.Windows.Forms.Button btnCancelEdit;
         private System.Windows.Forms.Button btnMoveDown;
         private System.Windows.Forms.Button btnMoveUp;
         private System.Windows.Forms.Button btnAddKey;
