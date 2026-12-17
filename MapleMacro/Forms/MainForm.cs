@@ -83,10 +83,6 @@ namespace MapleMacro
                         UpdateScriptEditorButton();
                 };
 
-                await CheckUpdateAsync(false);
-                if (appLifetime.IsCancellationRequested || IsDisposed || Disposing)
-                    return;
-
                 scriptEditor.RestorePreviousScript();
                 if (IniSettings.WasOpen("frmScriptEditor", true))
                     ShowScriptEditor();
@@ -111,6 +107,10 @@ namespace MapleMacro
                 if (!IsDisposed && !Disposing)
                     SetStartupScriptControlsEnabled(scriptEditor != null);
             }
+
+            // 介面就緒後才檢查更新，避免網路緩慢時無法操作。
+            if (!appLifetime.IsCancellationRequested && !IsDisposed && !Disposing)
+                await CheckUpdateAsync(false);
         }
 
         private void SetStartupScriptControlsEnabled(bool enabled)
@@ -632,20 +632,24 @@ namespace MapleMacro
             checkingUpdate = true;
             menuCheckUpdate.Enabled = false;
             string previousStatus = labStatus.Text;
+            string updateStatus = null;
 
             void SetUpdateStatus(string text)
             {
                 menuCheckUpdate.Text = text;
-                if (!manual)
-                    labStatus.Text = text;
+                labStatus.Text = updateStatus = text;
             }
+
+            // 檢查期間介面仍可操作。有其他工作或對話框時，不要插入更新流程。
+            bool CanContinue() => !IsDisposed && !IsExecutionLocked && !scriptEditor.IsSelectingWindow &&
+                !scriptEditor.IsEditingCommand && CanFocus;
 
             try
             {
                 SetUpdateStatus("正在檢查更新…");
-                var available = await update.CheckAsync();
+                var available = await update.CheckAsync(appLifetime.Token);
                 appLifetime.Token.ThrowIfCancellationRequested();
-                if (IsExecutionLocked || scriptEditor.IsSelectingWindow || IsDisposed)
+                if (!CanContinue())
                     return;
                 if (available == null)
                 {
@@ -655,14 +659,15 @@ namespace MapleMacro
                 }
 
                 var release = available.TargetFullRelease;
-                string summary = $"目前版本  {update.CurrentVersion}\r\n最新版本  {release.Version}\r\n\r\n是否下載並安裝更新？";
+                string summary = $"目前版本  {update.CurrentVersion}\r\n最新版本  {release.Version}\r\n" +
+                    $"下載大小  約 {update.DownloadSize(available) / 1048576d:0.0} MB\r\n\r\n是否下載並安裝更新？";
                 if (!string.IsNullOrWhiteSpace(release.NotesMarkdown))
                     summary += "\r\n\r\n更新內容\r\n" + release.NotesMarkdown;
                 if (AppPrompt.Show(this, summary, "有新版本可更新", MessageBoxButtons.YesNo,
                     MessageBoxIcon.Information) != DialogResult.Yes)
                     return;
 
-                if (!ConfirmScriptSaved("安裝更新"))
+                if (!CanContinue() || !ConfirmScriptSaved("安裝更新") || !CanContinue())
                     return;
 
                 installingUpdate = true;
@@ -670,10 +675,12 @@ namespace MapleMacro
                 scriptMenu.Enabled = false;
                 SetSecondaryWindowsRunning(true);
                 SetUpdateStatus("正在下載更新…");
+                bool usesDelta = update.UsesDelta(available);
                 var progress = new Progress<int>(percent =>
                 {
+                    // Velopack 的差異更新在 70% 完成下載，接著合併檔案。
                     if (installingUpdate && !IsDisposed)
-                        SetUpdateStatus($"正在下載更新 {percent}%");
+                        SetUpdateStatus(usesDelta && percent == 70 ? "正在套用差異更新…" : $"正在下載更新 {percent}%");
                 });
                 await update.DownloadAsync(available, ((IProgress<int>)progress).Report, appLifetime.Token);
                 appLifetime.Token.ThrowIfCancellationRequested();
@@ -692,7 +699,7 @@ namespace MapleMacro
             {
                 log.Error(ex);
                 if ((manual || installingUpdate) && !IsDisposed)
-                    AppPrompt.Show(this, ex.Message, installingUpdate ? "安裝更新失敗" : "檢查更新失敗",
+                    AppPrompt.Show(this, UpdateService.DescribeError(ex), installingUpdate ? "安裝更新失敗" : "檢查更新失敗",
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
@@ -712,7 +719,8 @@ namespace MapleMacro
                 {
                     menuCheckUpdate.Enabled = !IsExecutionLocked;
                     menuCheckUpdate.Text = "檢查更新";
-                    if (!manual)
+                    // 檢查期間執行過腳本時，保留較新的狀態文字。
+                    if (labStatus.Text == updateStatus)
                         labStatus.Text = previousStatus;
                 }
             }
