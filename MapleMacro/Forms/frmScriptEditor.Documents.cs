@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -242,7 +242,7 @@ namespace MapleMacro
                 AppPrompt.Show(mainForm, message, title, MessageBoxButtons.YesNo) == DialogResult.Yes;
         }
 
-        internal DialogResult SaveScripts(bool notifySaved = false)
+        internal DialogResult SaveScripts(bool notifySaved = false, bool saveAs = false)
         {
             CommitPendingEdit();
             IWin32Window owner = mainForm;
@@ -256,7 +256,7 @@ namespace MapleMacro
             try
             {
                 // 已開啟或已儲存過的腳本直接覆寫原檔，不再詢問儲存位置。
-                if (pendingImportName == null && !string.IsNullOrEmpty(ScriptFilePath))
+                if (!saveAs && pendingImportName == null && !string.IsNullOrEmpty(ScriptFilePath))
                 {
                     string path = ScriptFilePath;
                     ScriptFile.Write(path, CaptureDocument());
@@ -268,13 +268,16 @@ namespace MapleMacro
                 }
 
                 Directory.CreateDirectory(AppDataPaths.ScriptsDirectory);
+                string currentDirectory = string.IsNullOrEmpty(ScriptFilePath) ? null : Path.GetDirectoryName(ScriptFilePath);
+                string title = pendingImportName != null ? "將舊版腳本儲存為 .mmscript" : saveAs ? "另存腳本" : "儲存腳本";
                 using var dialog = new SaveFileDialog
                 {
                     Filter = ScriptFile.Filter,
                     DefaultExt = ScriptFile.Extension.TrimStart('.'),
                     AddExtension = true,
-                    Title = pendingImportName == null ? "儲存腳本" : "將舊版腳本儲存為 .mmscript",
-                    InitialDirectory = AppDataPaths.ScriptsDirectory,
+                    Title = title,
+                    // 另存時預設開在目前腳本所在的資料夾。
+                    InitialDirectory = Directory.Exists(currentDirectory) ? currentDirectory : AppDataPaths.ScriptsDirectory,
                     FileName = pendingImportName ?? (string.IsNullOrEmpty(ScriptFilePath) ? "未命名" : Path.GetFileNameWithoutExtension(ScriptFilePath))
                 };
                 dialog.FileOk += (sender, args) =>
@@ -282,13 +285,17 @@ namespace MapleMacro
                     if (string.Equals(Path.GetExtension(dialog.FileName), ScriptFile.Extension, StringComparison.OrdinalIgnoreCase))
                         return;
                     args.Cancel = true;
-                    AppPrompt.Show(owner, "請使用 .mmscript 作為副檔名。", "儲存腳本");
+                    AppPrompt.Show(owner, "請使用 .mmscript 作為副檔名。", title);
                 };
                 if (DialogPlacement.ShowFileDialog(dialog, owner) != DialogResult.OK)
                     return DialogResult.Cancel;
 
                 ScriptFile.Write(dialog.FileName, CaptureDocument());
+                // 之後的「儲存腳本」與下次啟動都改用新的路徑。
                 SetDocumentState(dialog.FileName);
+                if (saveAs && notifySaved)
+                    AppPrompt.Show(owner, $"已另存腳本「{Path.GetFileName(dialog.FileName)}」。", title,
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return DialogResult.OK;
             }
             catch (Exception ex)

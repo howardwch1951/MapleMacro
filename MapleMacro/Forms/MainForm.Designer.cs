@@ -90,6 +90,7 @@ namespace MapleMacro
             menuNewScript = new System.Windows.Forms.ToolStripMenuItem();
             menuOpenScript = new System.Windows.Forms.ToolStripMenuItem();
             menuSaveScript = new System.Windows.Forms.ToolStripMenuItem();
+            menuSaveScriptAs = new System.Windows.Forms.ToolStripMenuItem();
             menuImportLegacyScript = new System.Windows.Forms.ToolStripMenuItem();
             menuCheckUpdate = new System.Windows.Forms.ToolStripMenuItem();
             btnScriptEditor = new System.Windows.Forms.ToolStripButton();
@@ -916,7 +917,7 @@ namespace MapleMacro
             scriptMenu.BackColor = System.Drawing.Color.White;
             scriptMenu.Font = new System.Drawing.Font("Microsoft JhengHei UI", 10F);
             scriptMenu.ForeColor = System.Drawing.Color.FromArgb(27, 43, 63);
-            scriptMenu.Items.AddRange(new System.Windows.Forms.ToolStripItem[] { menuNewScript, menuOpenScript, menuSaveScript, menuImportLegacyScript, menuCheckUpdate, btnScriptEditor });
+            scriptMenu.Items.AddRange(new System.Windows.Forms.ToolStripItem[] { menuNewScript, menuOpenScript, menuSaveScript, menuSaveScriptAs, menuImportLegacyScript, menuCheckUpdate, btnScriptEditor });
             scriptMenu.LayoutStyle = System.Windows.Forms.ToolStripLayoutStyle.HorizontalStackWithOverflow;
             scriptMenu.Location = new System.Drawing.Point(0, 36);
             scriptMenu.Name = "scriptMenu";
@@ -945,6 +946,13 @@ namespace MapleMacro
             menuSaveScript.Size = new System.Drawing.Size(76, 24);
             menuSaveScript.Text = "儲存腳本";
             menuSaveScript.Click += menuSaveScript_Click;
+            // 
+            // menuSaveScriptAs
+            // 
+            menuSaveScriptAs.Name = "menuSaveScriptAs";
+            menuSaveScriptAs.Size = new System.Drawing.Size(76, 24);
+            menuSaveScriptAs.Text = "另存腳本";
+            menuSaveScriptAs.Click += menuSaveScriptAs_Click;
             // 
             // menuImportLegacyScript
             // 
@@ -1125,6 +1133,7 @@ namespace MapleMacro
         private System.Windows.Forms.ToolStripMenuItem menuNewScript;
         private System.Windows.Forms.ToolStripMenuItem menuOpenScript;
         private System.Windows.Forms.ToolStripMenuItem menuSaveScript;
+        private System.Windows.Forms.ToolStripMenuItem menuSaveScriptAs;
         private System.Windows.Forms.ToolStripMenuItem menuImportLegacyScript;
         private System.Windows.Forms.Panel scriptInfoPanel;
         private System.Windows.Forms.Label labScriptName;

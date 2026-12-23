@@ -72,6 +72,7 @@ namespace MapleMacro
                     ForeColor = primary ? Color.White : ForeColor, UseVisualStyleBackColor = false
                 };
                 button.FlatAppearance.BorderColor = Color.FromArgb(220, 230, 242);
+                ButtonStyles.Attach(button);
                 actions.Controls.Add(button);
                 return button;
             }

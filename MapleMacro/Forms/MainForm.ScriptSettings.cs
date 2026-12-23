@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.IO;
 using System.Windows.Forms;
@@ -51,6 +51,9 @@ namespace MapleMacro
         private void menuOpenScript_Click(object sender, EventArgs e) => RunScriptFileAction(editor => editor.OpenScript());
 
         private void menuSaveScript_Click(object sender, EventArgs e) => RunScriptFileAction(editor => editor.SaveScripts(notifySaved: true));
+
+        private void menuSaveScriptAs_Click(object sender, EventArgs e) =>
+            RunScriptFileAction(editor => editor.SaveScripts(notifySaved: true, saveAs: true));
 
         private void menuImportLegacyScript_Click(object sender, EventArgs e) =>
             RunScriptFileAction(editor => editor.ImportLegacyScript());

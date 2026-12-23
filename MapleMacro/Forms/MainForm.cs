@@ -39,6 +39,10 @@ namespace MapleMacro
             WindowSnap.Attach(this, panelTitleBar, labCaption);
             IniSettings.TrackWindow(this);
             this.Icon = Resources.Icon;
+            // 停用的按鈕一律灰底灰字；標題列按鈕只把文字變灰。
+            ButtonStyles.AttachAll(this, btnClose, btnMinimum);
+            btnScriptEditor.EnabledChanged += (sender, args) => UpdateScriptEditorButton();
+            scriptMenu.EnabledChanged += (sender, args) => UpdateScriptEditorButton();
             //鍵盤事件處理
             kbHook.CaptureKeyDown = HandleGlobalKeyDown;
         }
@@ -135,6 +139,7 @@ namespace MapleMacro
         #region 啟動、停止腳本
         private volatile bool scriptControlsLocked;
         private frmScriptRunStatus runStatus;
+        internal bool GlobalHotKeysAvailable => globalHotKeysAvailable;
         internal bool IsExecutionLocked => installingUpdate || IsScriptActive;
         private bool IsScriptActive => scriptControlsLocked || scriptEditor?.IsScriptRun == true;
 
@@ -426,15 +431,23 @@ namespace MapleMacro
                 });
             }
 
+            // 設定座標熱鍵只在按下「開始設定」後有效，Esc 結束設定。
+            if (scriptEditor.IsCapturingCoordinates)
+            {
+                if (SameKey(key, "Esc"))
+                    return QueueHotKeyAction(scriptEditor.StopCoordinateCapture);
+                if (SameKey(key, bindings.Coordinates))
+                {
+                    Point position = MouseInput.CurrentPosition();
+                    return QueueHotKeyAction(() => scriptEditor.CaptureCoordinates(position));
+                }
+            }
+
             if (SameKey(key, bindings.Start))
                 return QueueHotKeyAction(ScriptStart);
             if (SameKey(key, bindings.Stop))
                 return QueueHotKeyAction(ScriptStop);
-            if (!SameKey(key, bindings.Coordinates))
-                return false;
-
-            Point position = MouseInput.CurrentPosition();
-            return QueueHotKeyAction(() => scriptEditor.CaptureCoordinates(position));
+            return false;
         }
 
         [DllImport("user32.dll")]
@@ -803,8 +816,11 @@ namespace MapleMacro
             btnScriptEditor.Checked = isOpen;
             btnScriptEditor.Text = isOpen ? "腳本編輯器（開啟）" : "腳本編輯器（關閉）";
             btnScriptEditor.AccessibleName = btnScriptEditor.Text;
-            btnScriptEditor.BackColor = isOpen ? Color.FromArgb(218, 235, 255) : Color.FromArgb(239, 244, 250);
-            btnScriptEditor.ForeColor = isOpen ? Color.FromArgb(19, 68, 130) : Color.FromArgb(27, 43, 63);
+            bool enabled = btnScriptEditor.Enabled && scriptMenu.Enabled;
+            btnScriptEditor.BackColor = !enabled ? Color.FromArgb(229, 233, 239) :
+                isOpen ? Color.FromArgb(218, 235, 255) : Color.FromArgb(239, 244, 250);
+            btnScriptEditor.ForeColor = !enabled ? Color.FromArgb(148, 158, 170) :
+                isOpen ? Color.FromArgb(19, 68, 130) : Color.FromArgb(27, 43, 63);
         }
 
         private void btnScriptEditor_Paint(object sender, PaintEventArgs e)

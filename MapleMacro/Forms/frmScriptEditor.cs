@@ -76,15 +76,23 @@ namespace MapleMacro
             dgvCommand.ReadOnly = true;
             dgvCommand.EditMode = DataGridViewEditMode.EditProgrammatically;
             dgvCommand.DataSource = Commands;
-            foreach (var button in new[] { btnMoveUp, btnMoveDown, btnRemove })
+            foreach (var button in new[] { btnMoveUp, btnMoveDown, btnRemove, btnCopyCommand })
                 button.Enabled = false;
-            foreach (var button in new[] { btnMoveUp, btnMoveDown, btnRemove, btnEditCommand, btnCancelEdit })
-            {
-                button.EnabledChanged += (sender, args) => StyleCommandActionButton((Button)sender);
-                StyleCommandActionButton(button);
-            }
-            dgvCommand.SelectionChanged += (sender, args) => RefreshCommandActions();
+            // 停用的按鈕一律灰底灰字；標題列的關閉鈕只把文字變灰。
+            ButtonStyles.AttachAll(this, btnClose);
+            // 指令清單操作按鈕可用時（已選取資料列）改用較深的底色。
+            foreach (var button in new[] { btnMoveUp, btnMoveDown, btnRemove, btnEditCommand, btnCopyCommand, btnCancelEdit })
+                ButtonStyles.SetEnabledLook(button, Color.FromArgb(218, 235, 255), Color.FromArgb(19, 68, 130),
+                    Color.FromArgb(103, 153, 214), Color.FromArgb(198, 222, 252));
+            dgvCommand.SelectionChanged += (sender, args) => OnCommandSelectionChanged();
             dgvCommand.MouseClick += dgvCommand_MouseClick;
+            dgvCommand.CanDragRows = () => !IsScriptRun && !IsEditingCommand && !mainForm.IsExecutionLocked;
+            dgvCommand.RowsDropped += OnCommandRowsDropped;
+            VisibleChanged += (sender, args) =>
+            {
+                if (!Visible)
+                    StopCoordinateCapture();
+            };
             mainForm = owner;
             this.Icon = Resources.Icon;
             //滑鼠點擊事件處理
@@ -94,6 +102,7 @@ namespace MapleMacro
                 StopScript();
                 MouseHook.MouseClick -= MouseHook_MouseClick;
                 StopWindowSelection();
+                StopCoordinateCapture();
             };
             log = mainForm.log;
             targetAvailabilityTimer = new System.Windows.Forms.Timer(components) { Interval = 350 };
@@ -254,6 +263,7 @@ namespace MapleMacro
                 return;
             }
 
+            StopCoordinateCapture();
             selectingWindow = true;
             selectedWindow = IntPtr.Zero;
             previousMainState = mainForm.WindowState;
@@ -783,25 +793,6 @@ namespace MapleMacro
             txtPointY.Clear();
         }
 
-        private void SetPoint(Point position)
-        {
-            try
-            {
-                bool relative = EditingMouseCoordinateMode ?? UseWindowCoordinatesForDraft();
-                if (!TryResolveCoordinate(position, relative, out position))
-                {
-                    if (!IsScriptRun)
-                        AppPrompt.Show(this, "請將滑鼠移到已鎖定的視窗內。", "座標設定");
-                    return;
-                }
-                UpdateCoordinateFields(position);
-            }
-            catch (Exception ex)
-            {
-                log.Error(ex);
-            }
-        }
-
         [DllImport("user32.dll")]
         private static extern bool PhysicalToLogicalPointForPerMonitorDPI(IntPtr window, ref Point point);
 
@@ -946,12 +937,6 @@ namespace MapleMacro
             return true;
         }
 
-        internal void CaptureCoordinates(Point position)
-        {
-            if (!mainForm.IsExecutionLocked && !selectingWindow && !IsDisposed)
-                SetPoint(position);
-        }
-
         #endregion
 
         #region 指令清單操作
@@ -959,58 +944,157 @@ namespace MapleMacro
 
         private void btnMoveDown_Click(object sender, EventArgs e) => MoveSelectedCommand(1);
 
-        private int SelectedCommandIndex => dgvCommand.SelectedRows.Count == 0 ? -1 : dgvCommand.SelectedRows[0].Index;
+        private int selectionUpdateDepth;
+
+        // 指令清單只允許連續選取。
+        private (int Start, int Count) SelectedRange => dgvCommand.SelectedRange();
+
+        private int SelectedCommandIndex => SelectedRange is (int start, 1) ? start : -1;
+
+        private void OnCommandSelectionChanged()
+        {
+            if (selectionUpdateDepth > 0)
+                return;
+
+            // 用 Ctrl 點選不相鄰的列時，補滿成連續範圍。
+            var (start, count) = SelectedRange;
+            if (count > 0 && dgvCommand.SelectedRows.Count != count)
+            {
+                selectionUpdateDepth++;
+                try
+                {
+                    for (int i = start; i < start + count; i++)
+                        dgvCommand.Rows[i].Selected = true;
+                }
+                finally
+                {
+                    selectionUpdateDepth--;
+                }
+            }
+            RefreshCommandActions();
+        }
 
         private void RefreshCommandActions()
         {
             if (HandleEditingSelection())
                 return;
 
-            int index = SelectedCommandIndex;
-            btnEditCommand.Enabled = !IsScriptRun && index >= 0 && index < Commands.Count;
-            btnRemove.Enabled = !IsScriptRun && index >= 0;
-            btnMoveUp.Enabled = !IsScriptRun && index > 0;
-            btnMoveDown.Enabled = !IsScriptRun && index >= 0 && index + 1 < Commands.Count;
+            var (start, count) = SelectedRange;
+            bool available = !IsScriptRun && count > 0;
+            btnEditCommand.Enabled = available && count == 1;
+            btnCopyCommand.Enabled = available;
+            btnRemove.Enabled = available;
+            btnMoveUp.Enabled = available && start > 0;
+            btnMoveDown.Enabled = available && start + count < Commands.Count;
         }
 
-        // 指令清單操作按鈕可用時（已選取資料列）改用較深的底色，與停用狀態區分。
-        private static void StyleCommandActionButton(Button button)
-        {
-            bool active = button.Enabled;
-            button.BackColor = active ? Color.FromArgb(218, 235, 255) : Color.White;
-            button.ForeColor = active ? Color.FromArgb(19, 68, 130) : Color.FromArgb(27, 43, 63);
-            button.FlatAppearance.BorderColor = active ? Color.FromArgb(103, 153, 214) : Color.FromArgb(220, 230, 242);
-            button.FlatAppearance.MouseOverBackColor = active ? Color.FromArgb(198, 222, 252) : Color.White;
-        }
+        private bool CanChangeCommandList => !IsScriptRun && !IsEditingCommand;
 
         private void MoveSelectedCommand(int offset)
         {
-            int index = SelectedCommandIndex;
-            int destination = index + offset;
-            if (index < 0 || destination < 0 || destination >= Commands.Count || IsScriptRun)
+            var (start, count) = SelectedRange;
+            int destination = start + offset;
+            if (count == 0 || !CanChangeCommandList || destination < 0 || destination + count > Commands.Count)
                 return;
+            MoveCommands(start, count, destination);
+        }
 
-            var command = Commands[index];
-            Commands.RemoveAt(index);
-            Commands.Insert(destination, command);
-            SelectCommand(destination);
+        // 拖曳放開：insertIndex 是以原本清單計算的插入位置。
+        private void OnCommandRowsDropped(int start, int count, int insertIndex)
+        {
+            if (!CanChangeCommandList || count <= 0 || start < 0 || start + count > Commands.Count ||
+                (insertIndex >= start && insertIndex <= start + count))
+                return;
+            MoveCommands(start, count, insertIndex > start ? insertIndex - count : insertIndex);
+        }
+
+        private void MoveCommands(int start, int count, int destination)
+        {
+            var moving = Commands.Skip(start).Take(count).ToList();
+            int firstVisible = dgvCommand.FirstDisplayedScrollingRowIndex;
+            UpdateCommandList(() =>
+            {
+                for (int i = 0; i < count; i++)
+                    Commands.RemoveAt(start);
+                for (int i = 0; i < count; i++)
+                    Commands.Insert(destination + i, moving[i]);
+            });
+            // 保持原本的捲動位置，只在移動的列看不到時才捲動。
+            if (firstVisible >= 0 && firstVisible < dgvCommand.RowCount)
+                dgvCommand.FirstDisplayedScrollingRowIndex = firstVisible;
+            SelectCommands(destination, count);
         }
 
         private void btnRemove_Click(object sender, EventArgs e)
         {
-            int index = SelectedCommandIndex;
-            if (index < 0 || IsScriptRun)
+            var (start, count) = SelectedRange;
+            if (count == 0 || !CanChangeCommandList)
                 return;
 
-            Commands.RemoveAt(index);
-            SelectCommand(Math.Min(index, Commands.Count - 1));
+            UpdateCommandList(() =>
+            {
+                for (int i = 0; i < count; i++)
+                    Commands.RemoveAt(start);
+            });
+            SelectCommand(Math.Min(start, Commands.Count - 1));
         }
 
-        private void SelectCommand(int index)
+        // 複製選取的指令（含備註），插入在選取範圍最後一列之後，並改為選取複製出來的列。
+        private void btnCopyCommand_Click(object sender, EventArgs e)
         {
-            dgvCommand.CurrentCell = index < 0 ? null : dgvCommand.Rows[index].Cells[0];
-            if (index >= 0)
-                dgvCommand.Rows[index].Selected = true;
+            var (start, count) = SelectedRange;
+            if (count == 0 || !CanChangeCommandList)
+                return;
+
+            var copies = Commands.Skip(start).Take(count).Select(command => command.Copy()).ToList();
+            UpdateCommandList(() =>
+            {
+                for (int i = 0; i < count; i++)
+                    Commands.Insert(start + count + i, copies[i]);
+            });
+            SelectCommands(start + count, count);
+        }
+
+        private void UpdateCommandList(Action update)
+        {
+            selectionUpdateDepth++;
+            try
+            {
+                update();
+            }
+            finally
+            {
+                selectionUpdateDepth--;
+            }
+        }
+
+        private void SelectCommand(int index) => SelectCommands(index, index < 0 ? 0 : 1);
+
+        private void SelectCommands(int start, int count)
+        {
+            selectionUpdateDepth++;
+            try
+            {
+                if (count <= 0 || start < 0 || start >= dgvCommand.RowCount)
+                {
+                    dgvCommand.CurrentCell = null;
+                    dgvCommand.ClearSelection();
+                }
+                else
+                {
+                    count = Math.Min(count, dgvCommand.RowCount - start);
+                    // 先設定最後一列再設回第一列，讓整個範圍都捲到可見位置。
+                    dgvCommand.CurrentCell = dgvCommand.Rows[start + count - 1].Cells[0];
+                    dgvCommand.CurrentCell = dgvCommand.Rows[start].Cells[0];
+                    dgvCommand.ClearSelection();
+                    for (int i = start; i < start + count; i++)
+                        dgvCommand.Rows[i].Selected = true;
+                }
+            }
+            finally
+            {
+                selectionUpdateDepth--;
+            }
             RefreshCommandActions();
         }
 
@@ -1040,6 +1124,8 @@ namespace MapleMacro
 
         internal void SetEditorRunning(bool running)
         {
+            if (running)
+                StopCoordinateCapture();
             btnClose.Enabled = !running;
             panelMain.Enabled = !running;
             if (!running)

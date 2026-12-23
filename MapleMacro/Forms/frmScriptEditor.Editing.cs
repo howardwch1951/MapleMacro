@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -268,6 +268,8 @@ namespace MapleMacro
 
         private void ApplyEditingCards(CommandKind kind)
         {
+            if (kind != CommandKind.Mouse)
+                StopCoordinateCapture();
             mouseCard.Enabled = kind == CommandKind.Mouse;
             keyboardCard.Enabled = kind == CommandKind.Keyboard;
             textCard.Enabled = kind == CommandKind.Text;
@@ -276,6 +278,8 @@ namespace MapleMacro
 
         private void SetCommandEditingUi(bool editing)
         {
+            // 進出編輯模式會改變座標模式與欄位內容，先結束進行中的座標設定。
+            StopCoordinateCapture();
             targetWindowCard.Enabled = !editing;
             if (!editing)
                 mouseCard.Enabled = keyboardCard.Enabled = textCard.Enabled = waitCard.Enabled = true;
@@ -288,6 +292,9 @@ namespace MapleMacro
 
             btnEditCommand.Text = editing ? "完成編輯" : "編輯";
             btnCancelEdit.Visible = editing;
+            // 編輯模式只能單選，也不提供複製；隱藏複製讓按鈕列放得下「完成編輯」「取消編輯」。
+            btnCopyCommand.Visible = !editing;
+            dgvCommand.MultiSelect = !editing;
             btnClose.Enabled = !editing;
             // 只有編輯模式下可直接輸入備註；其他欄位維持唯讀。
             dgvCommand.ReadOnly = !editing;

@@ -33,7 +33,7 @@
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle2 = new System.Windows.Forms.DataGridViewCellStyle();
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle3 = new System.Windows.Forms.DataGridViewCellStyle();
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(frmScriptEditor));
-            dgvCommand = new System.Windows.Forms.DataGridView();
+            dgvCommand = new MapleMacro.CommandGridView();
             btnAddText = new System.Windows.Forms.Button();
             txtKeyinText = new System.Windows.Forms.TextBox();
             label13 = new System.Windows.Forms.Label();
@@ -47,6 +47,8 @@
             btnRemove = new System.Windows.Forms.Button();
             btnEditCommand = new System.Windows.Forms.Button();
             btnCancelEdit = new System.Windows.Forms.Button();
+            btnCopyCommand = new System.Windows.Forms.Button();
+            btnStartPointCapture = new System.Windows.Forms.Button();
             btnMoveDown = new System.Windows.Forms.Button();
             btnMoveUp = new System.Windows.Forms.Button();
             btnAddKey = new System.Windows.Forms.Button();
@@ -164,7 +166,7 @@
             dgvCommand.EnableHeadersVisualStyles = false;
             dgvCommand.GridColor = System.Drawing.Color.FromArgb(220, 230, 242);
             dgvCommand.Location = new System.Drawing.Point(12, 103);
-            dgvCommand.MultiSelect = false;
+            dgvCommand.MultiSelect = true;
             dgvCommand.Name = "dgvCommand";
             dgvCommand.RowHeadersVisible = false;
             dgvCommand.RowHeadersWidth = 51;
@@ -182,6 +184,8 @@
             // 
             btnAddText.Anchor = System.Windows.Forms.AnchorStyles.Left;
             btnAddText.AutoSize = true;
+            btnAddText.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            btnAddText.MinimumSize = new System.Drawing.Size(58, 30);
             btnAddText.BackColor = System.Drawing.Color.FromArgb(27, 89, 198);
             btnAddText.Cursor = System.Windows.Forms.Cursors.Hand;
             btnAddText.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(220, 230, 242);
@@ -227,6 +231,8 @@
             // 
             btnAddMouse.Anchor = System.Windows.Forms.AnchorStyles.Left;
             btnAddMouse.AutoSize = true;
+            btnAddMouse.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            btnAddMouse.MinimumSize = new System.Drawing.Size(58, 28);
             btnAddMouse.BackColor = System.Drawing.Color.FromArgb(27, 89, 198);
             btnAddMouse.Cursor = System.Windows.Forms.Cursors.Hand;
             btnAddMouse.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(220, 230, 242);
@@ -330,6 +336,29 @@
             txtSetPoint.KeyPress += txtControl_KeyPress;
             txtSetPoint.Leave += txtControl_Leave;
             txtSetPoint.PreviewKeyDown += txtControl_PreviewKeyDown;
+            //
+            // btnStartPointCapture
+            //
+            btnStartPointCapture.AccessibleName = "開始設定座標";
+            btnStartPointCapture.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            btnStartPointCapture.AutoSize = true;
+            btnStartPointCapture.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            btnStartPointCapture.BackColor = System.Drawing.Color.FromArgb(27, 89, 198);
+            btnStartPointCapture.Cursor = System.Windows.Forms.Cursors.Hand;
+            btnStartPointCapture.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(220, 230, 242);
+            btnStartPointCapture.FlatAppearance.BorderSize = 0;
+            btnStartPointCapture.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            btnStartPointCapture.Font = new System.Drawing.Font("Microsoft JhengHei UI", 10F);
+            btnStartPointCapture.ForeColor = System.Drawing.Color.White;
+            btnStartPointCapture.Location = new System.Drawing.Point(146, 0);
+            btnStartPointCapture.Margin = new System.Windows.Forms.Padding(7, 0, 3, 0);
+            btnStartPointCapture.MinimumSize = new System.Drawing.Size(76, 28);
+            btnStartPointCapture.Name = "btnStartPointCapture";
+            btnStartPointCapture.Size = new System.Drawing.Size(76, 28);
+            btnStartPointCapture.TabIndex = 2;
+            btnStartPointCapture.Text = "開始設定";
+            btnStartPointCapture.UseVisualStyleBackColor = false;
+            btnStartPointCapture.Click += btnStartPointCapture_Click;
             // 
             // btnRemove
             // 
@@ -356,6 +385,7 @@
             btnEditCommand.AccessibleName = "編輯選取指令";
             btnEditCommand.Anchor = System.Windows.Forms.AnchorStyles.Left;
             btnEditCommand.AutoSize = true;
+            btnEditCommand.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             btnEditCommand.BackColor = System.Drawing.Color.White;
             btnEditCommand.Cursor = System.Windows.Forms.Cursors.Hand;
             btnEditCommand.Enabled = false;
@@ -373,23 +403,47 @@
             btnEditCommand.UseVisualStyleBackColor = false;
             btnEditCommand.Click += btnEditCommand_Click;
             //
+            // btnCopyCommand
+            //
+            btnCopyCommand.AccessibleName = "複製選取指令";
+            btnCopyCommand.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            btnCopyCommand.AutoSize = true;
+            btnCopyCommand.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            btnCopyCommand.BackColor = System.Drawing.Color.White;
+            btnCopyCommand.Cursor = System.Windows.Forms.Cursors.Hand;
+            btnCopyCommand.Enabled = false;
+            btnCopyCommand.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(220, 230, 242);
+            btnCopyCommand.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            btnCopyCommand.Font = new System.Drawing.Font("Microsoft JhengHei UI", 10F);
+            btnCopyCommand.ForeColor = System.Drawing.Color.FromArgb(27, 43, 63);
+            btnCopyCommand.Location = new System.Drawing.Point(283, 3);
+            btnCopyCommand.Margin = new System.Windows.Forms.Padding(7, 3, 3, 3);
+            btnCopyCommand.MinimumSize = new System.Drawing.Size(60, 30);
+            btnCopyCommand.Name = "btnCopyCommand";
+            btnCopyCommand.Size = new System.Drawing.Size(60, 30);
+            btnCopyCommand.TabIndex = 5;
+            btnCopyCommand.Text = "複製";
+            btnCopyCommand.UseVisualStyleBackColor = false;
+            btnCopyCommand.Click += btnCopyCommand_Click;
+            //
             // btnCancelEdit
             //
             btnCancelEdit.AccessibleName = "取消編輯";
             btnCancelEdit.Anchor = System.Windows.Forms.AnchorStyles.Left;
             btnCancelEdit.AutoSize = true;
+            btnCancelEdit.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             btnCancelEdit.BackColor = System.Drawing.Color.White;
             btnCancelEdit.Cursor = System.Windows.Forms.Cursors.Hand;
             btnCancelEdit.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(220, 230, 242);
             btnCancelEdit.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             btnCancelEdit.Font = new System.Drawing.Font("Microsoft JhengHei UI", 10F);
             btnCancelEdit.ForeColor = System.Drawing.Color.FromArgb(27, 43, 63);
-            btnCancelEdit.Location = new System.Drawing.Point(283, 3);
+            btnCancelEdit.Location = new System.Drawing.Point(353, 3);
             btnCancelEdit.Margin = new System.Windows.Forms.Padding(7, 3, 3, 3);
             btnCancelEdit.MinimumSize = new System.Drawing.Size(60, 30);
             btnCancelEdit.Name = "btnCancelEdit";
             btnCancelEdit.Size = new System.Drawing.Size(80, 30);
-            btnCancelEdit.TabIndex = 5;
+            btnCancelEdit.TabIndex = 6;
             btnCancelEdit.Text = "取消編輯";
             btnCancelEdit.UseVisualStyleBackColor = false;
             btnCancelEdit.Visible = false;
@@ -436,6 +490,8 @@
             // 
             btnAddKey.Anchor = System.Windows.Forms.AnchorStyles.Left;
             btnAddKey.AutoSize = true;
+            btnAddKey.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            btnAddKey.MinimumSize = new System.Drawing.Size(58, 30);
             btnAddKey.BackColor = System.Drawing.Color.FromArgb(27, 89, 198);
             btnAddKey.Cursor = System.Windows.Forms.Cursors.Hand;
             btnAddKey.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(220, 230, 242);
@@ -507,6 +563,8 @@
             // 
             btnAddSleepTime.Anchor = System.Windows.Forms.AnchorStyles.Left;
             btnAddSleepTime.AutoSize = true;
+            btnAddSleepTime.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            btnAddSleepTime.MinimumSize = new System.Drawing.Size(58, 30);
             btnAddSleepTime.BackColor = System.Drawing.Color.FromArgb(27, 89, 198);
             btnAddSleepTime.Cursor = System.Windows.Forms.Cursors.Hand;
             btnAddSleepTime.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(220, 230, 242);
@@ -958,6 +1016,7 @@
             coordinateHotKeyRow.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             coordinateHotKeyRow.Controls.Add(label6);
             coordinateHotKeyRow.Controls.Add(txtSetPoint);
+            coordinateHotKeyRow.Controls.Add(btnStartPointCapture);
             coordinateHotKeyRow.Dock = System.Windows.Forms.DockStyle.Top;
             coordinateHotKeyRow.Location = new System.Drawing.Point(9, 65);
             coordinateHotKeyRow.Margin = new System.Windows.Forms.Padding(0, 1, 0, 1);
@@ -1259,6 +1318,7 @@
             commandButtonsRow.Controls.Add(btnMoveDown);
             commandButtonsRow.Controls.Add(btnRemove);
             commandButtonsRow.Controls.Add(btnEditCommand);
+            commandButtonsRow.Controls.Add(btnCopyCommand);
             commandButtonsRow.Controls.Add(btnCancelEdit);
             commandButtonsRow.Dock = System.Windows.Forms.DockStyle.Top;
             commandButtonsRow.Location = new System.Drawing.Point(9, 63);
@@ -1406,7 +1466,7 @@
 
         #endregion
 
-        private System.Windows.Forms.DataGridView dgvCommand;
+        private MapleMacro.CommandGridView dgvCommand;
         private System.Windows.Forms.Button btnAddText;
         private System.Windows.Forms.TextBox txtKeyinText;
         private System.Windows.Forms.Label label13;
@@ -1420,6 +1480,8 @@
         private System.Windows.Forms.Button btnRemove;
         private System.Windows.Forms.Button btnEditCommand;
         private System.Windows.Forms.Button btnCancelEdit;
+        private System.Windows.Forms.Button btnCopyCommand;
+        private System.Windows.Forms.Button btnStartPointCapture;
         private System.Windows.Forms.Button btnMoveDown;
         private System.Windows.Forms.Button btnMoveUp;
         private System.Windows.Forms.Button btnAddKey;
